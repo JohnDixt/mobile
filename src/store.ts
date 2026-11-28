@@ -1,6 +1,24 @@
 // Local persistence: everything stays on the phone (localStorage).
 import type { VerificaOnline } from "./claude";
 
+export const BERSAGLI = [
+  "religione",
+  "politica",
+  "genere",
+  "orientamento sessuale",
+  "etnia e nazionalità",
+  "disabilità",
+  "malattia",
+  "età",
+  "aspetto fisico",
+  "classe sociale",
+  "sesso",
+  "linguaggio esplicito",
+  "morte e tragedie",
+  "altro",
+] as const;
+export type Bersaglio = (typeof BERSAGLI)[number];
+
 export const TIPOLOGIE = [
   "osservazionale",
   "one-liner",
@@ -34,6 +52,10 @@ export interface Analisi {
   tag: string[];
   black_humor: number; // 0-5
   black_humor_motivazione: string;
+  // Missing on jokes analysed before the scale existed: "Rianalizza" fills them in.
+  scorrettezza?: number; // 0-5
+  scorrettezza_bersagli?: Bersaglio[];
+  scorrettezza_motivazione?: string;
   durata_stimata_secondi: number;
   originalita_punteggio: number; // 1-10
   originalita_giudizio: "originale" | "nella media" | "scontata";

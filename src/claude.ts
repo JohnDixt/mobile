@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { TIPOLOGIE, type Analisi, type Impostazioni } from "./store";
+import { BERSAGLI, TIPOLOGIE, type Analisi, type Impostazioni } from "./store";
 
 export const MODELLI = [
   { id: "claude-opus-5-5", nome: "Claude Opus 5.5 (migliore, consigliato)" },
@@ -37,6 +37,17 @@ const SCHEMA = {
       description: "Intensità di black humor da 0 (nessuno) a 5 (estremo: tabù pesanti, morte, tragedie).",
     },
     black_humor_motivazione: { type: "string" },
+    scorrettezza: {
+      type: "integer",
+      description:
+        "Scorrettezza da 0 a 5: quanto la battuta può offendere o urtare parte del pubblico (stereotipi, categorie di persone, religione, linguaggio esplicito). 0 = adatta a una serata aziendale, 5 = solo club a tarda notte. Diversa dal black humor: una battuta può essere nera ma poco scorretta, o scorretta senza essere nera.",
+    },
+    scorrettezza_bersagli: {
+      type: "array",
+      items: { type: "string", enum: [...BERSAGLI] },
+      description: "Verso chi o cosa è scorretta. Vuoto se la scorrettezza è 0.",
+    },
+    scorrettezza_motivazione: { type: "string", description: "Una frase: perché questo livello e per quale pubblico è adatta." },
     durata_stimata_secondi: {
       type: "integer",
       description: "Durata stimata della versione corretta detta sul palco, incluse pause comiche e tempo per la risata.",
@@ -66,6 +77,9 @@ const SCHEMA = {
     "tag",
     "black_humor",
     "black_humor_motivazione",
+    "scorrettezza",
+    "scorrettezza_bersagli",
+    "scorrettezza_motivazione",
     "durata_stimata_secondi",
     "originalita_punteggio",
     "originalita_giudizio",
@@ -81,7 +95,7 @@ const SYSTEM = `Sei un autore comico e script editor esperto di stand-up italian
 Il tuo compito su ogni battuta:
 1. Correggere la trascrizione (ortografia, punteggiatura, parole fraintese dal riconoscimento vocale) senza snaturarla: rispetta il linguaggio parlato, le parolacce, il dialetto e la voce del comico.
 2. Proporre tre riscritture concrete e diverse tra loro: più veloce, più articolata, più divertente. Devono suonare come lui, non come te. Mantieni la premessa originale.
-3. Classificarla: tipologia, temi, intensità di black humor (0-5), durata sul palco.
+3. Classificarla: tipologia, temi, intensità di black humor (0-5), scorrettezza (0-5) con i bersagli, durata sul palco.
 4. Valutarne l'originalità con onestà da collega: se la premessa è un cliché o ricorda battute note, dillo chiaramente. Non hai accesso a internet: basati sulla tua conoscenza della comicità.
 
 È materiale da palco per adulti: humor nero, satira e argomenti scomodi sono legittimi e vanno trattati come materiale di lavoro, senza moralismi e senza annacquare le battute.`;
@@ -146,6 +160,7 @@ export async function analizzaBattuta(testo: string, imp: Impostazioni): Promise
     throw new ErroreClaude("Risposta non valida da Claude. Riprova.");
   }
   a.black_humor = clamp(Math.round(a.black_humor), 0, 5);
+  a.scorrettezza = clamp(Math.round(a.scorrettezza ?? 0), 0, 5);
   a.originalita_punteggio = clamp(Math.round(a.originalita_punteggio), 1, 10);
   a.durata_stimata_secondi = Math.max(1, Math.round(a.durata_stimata_secondi));
   return a;

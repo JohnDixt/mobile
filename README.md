@@ -5,11 +5,11 @@ App per il telefono (web app installabile, PWA) per sviluppare uno spettacolo co
 - **Pulsante REC con microfono**: detti la battuta, il telefono la trascrive in italiano.
 - **Correzione**: Claude sistema ortografia, punteggiatura e parole fraintese senza toccare il tuo stile.
 - **Suggerimenti**: tre riscritture – *più veloce*, *più articolata*, *più divertente* – con il perché. Puoi adottarne una con un tocco.
-- **Catalogo**: tipologia (osservazionale, one-liner, black humor, satira…), intensità di black humor 0–5, durata stimata sul palco, temi.
+- **Catalogo**: tipologia (osservazionale, one-liner, black humor, satira…), intensità di black humor 0–5, scorrettezza 0–5 con i bersagli (religione, politica, genere, linguaggio esplicito…), durata stimata sul palco, temi.
 - **Originalità**: giudizio (originale / nella media / scontata, voto 1–10) e segnalazione di cliché o battute simili note.
 - **Esiste già? (gratis)**: in ogni battuta trovi 3–4 ricerche già pronte (preparate da Claude durante l'analisi, senza costi in più) con i pulsanti Google, YouTube e Reddit. Guardi i risultati e segni tu: originale, simile o già esistente.
 - **Verifica automatica (facoltativa, a pagamento)**: Claude cerca da solo sul web (fino a 5 ricerche) e dà un verdetto con le battute trovate e le fonti. Si lancia a mano dalla battuta oppure in automatico dopo l'analisi (Impostazioni, spenta di default).
-- **Repertorio**: filtri, raggruppamento per tipologia / black humor / durata, minutaggio totale del materiale, esportazione in `.txt`, preferite.
+- **Repertorio**: filtri (anche "Evita: religione" ecc. per adattare la scaletta al pubblico), raggruppamento per tipologia / black humor / scorrettezza / durata, minutaggio totale del materiale, esportazione in `.txt`, preferite.
 - **Backup**: le battute restano sul telefono; esporta/importa un file JSON dalle Impostazioni.
 
 ## Come metterla sul telefono

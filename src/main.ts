@@ -2,6 +2,7 @@ import "./style.css";
 import { analizzaBattuta, ErroreClaude, MODELLI, modelloVerifica, verificaOnline } from "./claude";
 import { avviaDettatura, speechSupported, type Dettatura } from "./speech";
 import {
+  BERSAGLI,
   TIPOLOGIE,
   type VerdettoOnline,
   ricercheBattuta,
@@ -43,10 +44,22 @@ function toast(msg: string, err = false) {
 const MIC_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const STOP_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>`;
 
-function meterBH(n: number): string {
+function meter(n: number, nome: string, cls = ""): string {
   let s = "";
   for (let i = 1; i <= 5; i++) s += `<span class="dot ${i <= n ? "on" : ""}"></span>`;
-  return `<span class="meter" title="Black humor ${n}/5">${s}</span>`;
+  return `<span class="meter ${cls}" title="${nome} ${n}/5" aria-label="${nome} ${n} su 5">${s}</span>`;
+}
+
+const meterBH = (n: number) => meter(n, "Black humor");
+const meterSc = (n: number) => meter(n, "Scorrettezza", "sc");
+
+/** Compact meters for list rows, labelled so the two scales can't be confused. */
+function metriCompatti(b: Battuta): string {
+  const a = b.analisi;
+  if (!a) return "";
+  return `<span class="mini">nero ${meterBH(a.black_humor)}</span>${
+    a.scorrettezza !== undefined ? `<span class="mini">scorretto ${meterSc(a.scorrettezza)}</span>` : ""
+  }`;
 }
 
 function badgeOriginalita(b: Battuta): string {
@@ -105,6 +118,9 @@ function battutaComeTesto(b: Battuta): string {
       `Tipologia: ${a.tipologia}`,
       `Temi: ${a.tag.join(", ")}`,
       `Black humor: ${a.black_humor}/5`,
+      ...(a.scorrettezza !== undefined
+        ? [`Scorrettezza: ${a.scorrettezza}/5${a.scorrettezza_bersagli?.length ? ` (${a.scorrettezza_bersagli.join(", ")})` : ""}`]
+        : []),
       `Durata stimata: ${formatDurata(a.durata_stimata_secondi)}`,
       `Originalità: ${a.originalita_giudizio} (${a.originalita_punteggio}/10) – ${a.originalita_motivazione}`,
       "",
@@ -412,6 +428,7 @@ function viewDettaglio(id: string) {
       ${a ? `<span class="chip">${esc(a.tipologia)}</span>` : ""}
       <span class="chip">⏱ ${formatDurata(durataBattuta(b))}</span>
       ${a ? `<span class="chip">Black humor ${meterBH(a.black_humor)}</span>` : ""}
+      ${a?.scorrettezza !== undefined ? `<span class="chip">Scorrettezza ${meterSc(a.scorrettezza)}</span>` : ""}
       ${badgeOriginalita(b)}
       ${badgeOnline(b)}
     </div>
@@ -448,6 +465,12 @@ function viewDettaglio(id: string) {
         <p><strong>Originalità:</strong> ${esc(a.originalita_motivazione)}</p>
         ${a.battute_simili_note ? `<p class="nota"><strong>Ricorda:</strong> ${esc(a.battute_simili_note)}</p>` : ""}
         <p><strong>Black humor ${a.black_humor}/5:</strong> ${esc(a.black_humor_motivazione)}</p>
+        ${
+          a.scorrettezza !== undefined
+            ? `<p><strong>Scorrettezza ${a.scorrettezza}/5:</strong> ${esc(a.scorrettezza_motivazione ?? "")}</p>
+               ${a.scorrettezza_bersagli?.length ? `<p class="nota"><strong>Bersagli:</strong> ${a.scorrettezza_bersagli.map(esc).join(", ")}</p>` : ""}`
+            : `<p class="nota">Scorrettezza non ancora valutata: premi <strong>Rianalizza</strong>.</p>`
+        }
         <p><strong>Temi:</strong> ${a.tag.map(esc).join(", ")}</p>
         ${b.durataRegistrazione ? `<p class="nota">Durata registrazione: ${formatDurata(b.durataRegistrazione)}</p>` : ""}
         <p class="nota">Questo giudizio di originalità si basa sulla conoscenza di Claude; la verifica online qui sotto cerca sul web.</p>
@@ -520,13 +543,15 @@ function viewDettaglio(id: string) {
 
 // ---------- Repertorio ----------
 
-type Raggruppa = "tipologia" | "intensita" | "durata" | "nessuno";
-type Ordina = "recenti" | "durata" | "intensita" | "originalita";
+type Raggruppa = "tipologia" | "intensita" | "scorrettezza" | "durata" | "nessuno";
+type Ordina = "recenti" | "durata" | "intensita" | "scorrettezza" | "originalita";
 
 const filtri = {
   cerca: "",
   tipologia: "",
   bh: "",
+  sc: "",
+  evita: "",
   durata: "",
   soloPreferite: false,
   raggruppa: "tipologia" as Raggruppa,
@@ -549,6 +574,16 @@ function viewRepertorio() {
           <option value="2-3" ${filtri.bh === "2-3" ? "selected" : ""}>Medio (2–3)</option>
           <option value="4-5" ${filtri.bh === "4-5" ? "selected" : ""}>Pesante (4–5)</option>
         </select>
+        <select id="sc">
+          <option value="">Scorrettezza: tutte</option>
+          <option value="0-1" ${filtri.sc === "0-1" ? "selected" : ""}>Pulita (0–1)</option>
+          <option value="2-3" ${filtri.sc === "2-3" ? "selected" : ""}>Pepata (2–3)</option>
+          <option value="4-5" ${filtri.sc === "4-5" ? "selected" : ""}>Molto scorretta (4–5)</option>
+        </select>
+        <select id="evita">
+          <option value="">Bersagli: tutti</option>
+          ${BERSAGLI.map((x) => `<option value="${x}" ${filtri.evita === x ? "selected" : ""}>Evita: ${x}</option>`).join("")}
+        </select>
         <select id="durata">
           <option value="">Durata: tutte</option>
           <option value="breve" ${filtri.durata === "breve" ? "selected" : ""}>Brevi (≤15s)</option>
@@ -558,6 +593,7 @@ function viewRepertorio() {
         <select id="raggruppa">
           <option value="tipologia" ${filtri.raggruppa === "tipologia" ? "selected" : ""}>Raggruppa: tipologia</option>
           <option value="intensita" ${filtri.raggruppa === "intensita" ? "selected" : ""}>Raggruppa: black humor</option>
+          <option value="scorrettezza" ${filtri.raggruppa === "scorrettezza" ? "selected" : ""}>Raggruppa: scorrettezza</option>
           <option value="durata" ${filtri.raggruppa === "durata" ? "selected" : ""}>Raggruppa: durata</option>
           <option value="nessuno" ${filtri.raggruppa === "nessuno" ? "selected" : ""}>Nessun gruppo</option>
         </select>
@@ -565,6 +601,7 @@ function viewRepertorio() {
           <option value="recenti" ${filtri.ordina === "recenti" ? "selected" : ""}>Ordina: più recenti</option>
           <option value="durata" ${filtri.ordina === "durata" ? "selected" : ""}>Ordina: più brevi</option>
           <option value="intensita" ${filtri.ordina === "intensita" ? "selected" : ""}>Ordina: più nere</option>
+          <option value="scorrettezza" ${filtri.ordina === "scorrettezza" ? "selected" : ""}>Ordina: più scorrette</option>
           <option value="originalita" ${filtri.ordina === "originalita" ? "selected" : ""}>Ordina: più originali</option>
         </select>
         <label class="check"><input id="pref" type="checkbox" ${filtri.soloPreferite ? "checked" : ""}/> Solo ★</label>
@@ -583,6 +620,8 @@ function viewRepertorio() {
   bind("#cerca", "cerca", "input");
   bind("#tipologia", "tipologia");
   bind("#bh", "bh");
+  bind("#sc", "sc");
+  bind("#evita", "evita");
   bind("#durata", "durata");
   bind("#raggruppa", "raggruppa");
   bind("#ordina", "ordina");
@@ -602,6 +641,13 @@ function viewRepertorio() {
         const [lo, hi] = filtri.bh.split("-").map(Number);
         if (a.black_humor < lo || a.black_humor > hi) return false;
       }
+      if (filtri.sc) {
+        if (a?.scorrettezza === undefined) return false;
+        const [lo, hi] = filtri.sc.split("-").map(Number);
+        if (a.scorrettezza < lo || a.scorrettezza > hi) return false;
+      }
+      // "Evita" keeps jokes not yet rated for scorrettezza; their row shows no "scorretto" meter.
+      if (filtri.evita && a?.scorrettezza_bersagli?.includes(filtri.evita as never)) return false;
       if (filtri.durata && fasciaDurata(durataBattuta(b)) !== filtri.durata) return false;
       if (q) {
         const hay = [b.testo, a?.titolo, a?.tag.join(" "), a?.tipologia].join(" ").toLowerCase();
@@ -614,6 +660,7 @@ function viewRepertorio() {
       recenti: (x, y) => y.creata - x.creata,
       durata: (x, y) => durataBattuta(x) - durataBattuta(y),
       intensita: (x, y) => (y.analisi?.black_humor ?? -1) - (x.analisi?.black_humor ?? -1),
+      scorrettezza: (x, y) => (y.analisi?.scorrettezza ?? -1) - (x.analisi?.scorrettezza ?? -1),
       originalita: (x, y) => (y.analisi?.originalita_punteggio ?? 0) - (x.analisi?.originalita_punteggio ?? 0),
     };
     visibili.sort(sorters[filtri.ordina]);
@@ -625,6 +672,8 @@ function viewRepertorio() {
           return a?.tipologia ?? "da analizzare";
         case "intensita":
           return a ? `Black humor ${a.black_humor}/5` : "da analizzare";
+        case "scorrettezza":
+          return !a ? "da analizzare" : a.scorrettezza === undefined ? "da rianalizzare" : `Scorrettezza ${a.scorrettezza}/5`;
         case "durata":
           return { breve: "Brevi (≤15s)", media: "Medie (16–60s)", lunga: "Lunghe (>60s)" }[fasciaDurata(durataBattuta(b))];
         default:
@@ -661,7 +710,7 @@ function viewRepertorio() {
                 (b) => `<a class="item" href="#/battuta/${encodeURIComponent(b.id)}">
                   <div class="item-top"><strong>${b.preferita ? "★ " : ""}${esc(b.analisi?.titolo ?? "Da analizzare")}</strong><span>${formatDurata(durataBattuta(b))}</span></div>
                   <p>${esc(b.testo.length > 140 ? b.testo.slice(0, 140) + "…" : b.testo)}</p>
-                  <div class="chips small">${b.analisi ? meterBH(b.analisi.black_humor) : ""}${badgeOriginalita(b)}${badgeOnline(b)}</div>
+                  <div class="chips small">${metriCompatti(b)}${badgeOriginalita(b)}${badgeOnline(b)}</div>
                 </a>`
               )
               .join("")}`;
