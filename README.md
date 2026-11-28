@@ -1,4 +1,4 @@
-# Battute – laboratorio comico
+# Sacrilegon – laboratorio comico
 
 App per il telefono (web app installabile, PWA) per sviluppare uno spettacolo comico.
 

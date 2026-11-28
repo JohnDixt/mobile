@@ -1,7 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="112" fill="#14110f"/>
-  <circle cx="256" cy="256" r="176" fill="#e8483b"/>
-  <rect x="211" y="128" width="90" height="170" rx="45" fill="#fff6ec"/>
-  <path d="M166 250a90 90 0 0 0 180 0" fill="none" stroke="#fff6ec" stroke-width="24" stroke-linecap="round"/>
-  <path d="M256 340v48M206 392h100" stroke="#fff6ec" stroke-width="24" stroke-linecap="round"/>
+  <!-- horns -->
+  <path d="M138 205C104 150 108 92 150 46c4 62 32 104 74 128z" fill="#b8281e"/>
+  <path d="M374 205c34-55 30-113-12-159-4 62-32 104-74 128z" fill="#b8281e"/>
+  <!-- goatee -->
+  <path d="M226 430l30 66 30-66z" fill="#b8281e"/>
+  <!-- face -->
+  <circle cx="256" cy="282" r="168" fill="#e8483b"/>
+  <!-- wicked brows -->
+  <path d="M158 196l78 26M354 196l-78 26" stroke="#14110f" stroke-width="20" stroke-linecap="round"/>
+  <!-- eyes squeezed shut with laughter -->
+  <path d="M166 262q36-46 72 0M274 262q36-46 72 0" fill="none" stroke="#14110f" stroke-width="22" stroke-linecap="round"/>
+  <!-- tears of laughter -->
+  <path d="M140 268c-14 22-18 34-8 42s24-4 22-18c-1-9-6-16-14-24z" fill="#7cc7ff"/>
+  <path d="M372 268c14 22 18 34 8 42s-24-4-22-18c1-9 6-16 14-24z" fill="#7cc7ff"/>
+  <!-- wide open laughing mouth -->
+  <path d="M152 300h208c-6 82-50 128-104 128s-98-46-104-128z" fill="#14110f"/>
+  <path d="M168 302h176c-2 14-8 24-16 28H184c-8-4-14-14-16-28z" fill="#fff6ec"/>
+  <path d="M196 330l10 22 10-22zM296 330l10 22 10-22z" fill="#fff6ec"/>
+  <path d="M206 410c14-30 36-40 50-40s36 10 50 40c-14 12-31 18-50 18s-36-6-50-18z" fill="#ff8f80"/>
 </svg>

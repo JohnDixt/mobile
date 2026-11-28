@@ -269,3 +269,7 @@ body.palco-on { overflow: hidden; background: #000; }
 }
 .palco-nav-btn.avanti { flex: 1.6; background: #fff; color: #000; border-color: #fff; }
 .palco-nav-btn:disabled { opacity: 0.3; }
+
+/* brand header */
+.top.brand { display: flex; align-items: center; gap: 12px; }
+.logo { width: 52px; height: 52px; border-radius: 12px; }

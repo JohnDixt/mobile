@@ -76,7 +76,7 @@ function viewRegistra() {
   shell(
     "rec",
     `
-    <header class="top"><h1>Battute</h1><p class="sub">Laboratorio comico</p></header>
+    <header class="top brand"><img src="./icon.svg" alt="" class="logo" /><div><h1>Sacrilegon</h1><p class="sub">Laboratorio comico</p></div></header>
     ${senzaKey ? `<a class="banner" href="#/impostazioni">Inserisci la tua API key di Claude per correzioni e suggerimenti →</a>` : ""}
     <section class="stage">
       ${
@@ -675,7 +675,7 @@ function viewImpostazioni() {
   });
 
   $("#backup").addEventListener("click", async () => {
-    const file = new File([JSON.stringify({ versione: 2, battute: getBattute(), scalette: getScalette() }, null, 2)], `battute-backup-${new Date().toISOString().slice(0, 10)}.json`, {
+    const file = new File([JSON.stringify({ versione: 2, battute: getBattute(), scalette: getScalette() }, null, 2)], `sacrilegon-backup-${new Date().toISOString().slice(0, 10)}.json`, {
       type: "application/json",
     });
     if (navigator.canShare?.({ files: [file] })) {

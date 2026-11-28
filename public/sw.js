@@ -1,5 +1,5 @@
 // Minimal offline cache: the app shell loads without network; Claude calls always need network.
-const CACHE = "battute-v1";
+const CACHE = "sacrilegon-v1";
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "./index.html"])));
