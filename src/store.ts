@@ -90,6 +90,23 @@ export interface Impostazioni {
   sforzo: "low" | "medium" | "high";
   stileComico: string; // free notes about the comedian's voice, used as context
   verificaAutomatica: boolean; // run the web originality check right after each analysis
+  aggiornata?: number; // last change, for sync between devices
+}
+
+// ---------- sync hooks ----------
+// The sync module registers here; store stays usable (and testable) without it.
+
+export type Raccolta = "battute" | "scalette";
+
+export interface Osservatore {
+  salva(raccolta: Raccolta, doc: Battuta | Scaletta): void;
+  elimina(raccolta: Raccolta, id: string, quando: number): void;
+  impostazioni(i: Impostazioni): void;
+}
+
+let osservatore: Osservatore | null = null;
+export function impostaOsservatore(o: Osservatore | null) {
+  osservatore = o;
 }
 
 const K_BATTUTE = "battute.v1";
@@ -124,8 +141,10 @@ export function getImpostazioni(): Impostazioni {
   return { ...DEFAULT_IMPOSTAZIONI, ...read<Partial<Impostazioni>>(K_IMPOSTAZIONI, {}) };
 }
 
-export function saveImpostazioni(i: Impostazioni) {
+export function saveImpostazioni(i: Impostazioni, daRemoto = false) {
+  if (!daRemoto) i.aggiornata = Date.now();
   write(K_IMPOSTAZIONI, i);
+  if (!daRemoto) osservatore?.impostazioni(i);
 }
 
 export function getBattute(): Battuta[] {
@@ -143,12 +162,16 @@ export function upsertBattuta(b: Battuta) {
   if (i >= 0) list[i] = b;
   else list.unshift(b);
   saveBattute(list);
+  osservatore?.salva("battute", b);
 }
 
 export function deleteBattuta(id: string) {
   saveBattute(getBattute().filter((b) => b.id !== id));
+  osservatore?.elimina("battute", id, Date.now());
   // Keep setlists consistent: a deleted joke leaves every scaletta.
-  saveScalette(getScalette().map((sc) => ({ ...sc, battute: sc.battute.filter((x) => x !== id) })));
+  for (const sc of getScalette()) {
+    if (sc.battute.includes(id)) upsertScaletta({ ...sc, battute: sc.battute.filter((x) => x !== id) });
+  }
 }
 
 // ---------- Scalette (setlists) ----------
@@ -183,10 +206,12 @@ export function upsertScaletta(sc: Scaletta) {
   if (i >= 0) list[i] = sc;
   else list.unshift(sc);
   saveScalette(list);
+  osservatore?.salva("scalette", sc);
 }
 
 export function deleteScaletta(id: string) {
   saveScalette(getScalette().filter((s) => s.id !== id));
+  osservatore?.elimina("scalette", id, Date.now());
 }
 
 export function nuovaScaletta(nome: string): Scaletta {

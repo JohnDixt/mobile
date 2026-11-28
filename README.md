@@ -25,6 +25,21 @@ App per il telefono (web app installabile, PWA) per sviluppare uno spettacolo co
 
 Il riconoscimento vocale usa quello del telefono (Safari su iOS, Chrome su Android) e richiede internet.
 
+## Sincronizzazione tra telefono e tablet (Firebase, gratuito)
+
+Battute, scalette e impostazioni si sincronizzano tra i dispositivi collegati allo stesso account, anche offline (le modifiche partono appena torna la rete). La API key di Claude non viene mai caricata online: va inserita su ogni dispositivo.
+
+Configurazione, una volta sola (circa 10 minuti), su [console.firebase.google.com](https://console.firebase.google.com) con un account Google:
+
+1. **Crea un progetto** (es. "sacrilegon"). Google Analytics non serve.
+2. **Authentication → Inizia → Metodo di accesso → Email/password** → Attiva → Salva.
+3. **Firestore Database → Crea database** → posizione in Europa (es. `eur3`) → modalità di produzione → Crea. Poi scheda **Regole**: incolla il contenuto di [`firestore.rules`](firestore.rules) e premi **Pubblica**. Così ognuno può leggere e scrivere solo i propri dati.
+4. **Impostazioni progetto (ingranaggio) → Le tue app → icona Web `</>`** → nome "Sacrilegon" → Registra app. Copia l'oggetto `firebaseConfig` che compare e incollalo in [`src/firebase-config.ts`](src/firebase-config.ts) al posto di `null`. Non è un segreto: l'accesso ai dati è protetto dall'account e dalle regole.
+
+Poi nell'app: **Impostazioni → Sincronizzazione** → *Crea account* sul primo dispositivo, *Accedi* con la stessa email e password sugli altri. Le battute già presenti su ogni dispositivo vengono unite.
+
+Il piano gratuito di Firebase (Spark) basta ampiamente per un uso personale.
+
 ## Costi
 
 Ogni analisi è una chiamata all'API di Claude pagata con la tua chiave. Con Claude Opus 5.5 (predefinito) una battuta costa indicativamente pochi centesimi; nelle Impostazioni puoi scegliere Sonnet 5.5 o Haiku 5.5 per spendere meno. La ricerca gratuita non costa nulla. La verifica automatica, invece, costa in più (le ricerche web sono a pagamento: circa 1 centesimo di dollaro l'una, più i token delle pagine lette); con Haiku la verifica usa Sonnet 5.5, perché Haiku non supporta la ricerca web.
@@ -39,4 +54,4 @@ npm run build    # build di produzione in dist/
 
 Il microfono e l'installazione funzionano solo su HTTPS (o `localhost`).
 
-Codice: `src/main.ts` (interfaccia), `src/claude.ts` (prompt e schema dell'analisi), `src/speech.ts` (dettatura), `src/store.ts` (salvataggio locale), `src/scaletta.ts` (scalette), `src/ui.ts` (elementi comuni).
+Codice: `src/main.ts` (interfaccia), `src/claude.ts` (prompt e schema dell'analisi), `src/speech.ts` (dettatura), `src/store.ts` (salvataggio locale), `src/scaletta.ts` (scalette), `src/palco.ts` (modalità palco), `src/sync.ts` (sincronizzazione), `src/ui.ts` (elementi comuni).

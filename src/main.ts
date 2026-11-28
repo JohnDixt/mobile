@@ -2,6 +2,7 @@ import "./style.css";
 import { analizzaBattuta, ErroreClaude, MODELLI, modelloVerifica, verificaOnline } from "./claude";
 import { chiudiPalco, viewPalco } from "./palco";
 import { bindInScaletta, sezioneInScaletta, viewScaletta, viewScalette } from "./scaletta";
+import { EVENTO_DATI, EVENTO_STATO, accedi, avviaSync, caricaTutto, esci, infoSync, recuperaPassword, registrati, syncConfigurata } from "./sync";
 import { avviaDettatura, speechSupported, type Dettatura } from "./speech";
 import {
   BERSAGLI,
@@ -656,15 +657,19 @@ function viewImpostazioni() {
       <button id="salvaImp" class="btn primary block">Salva</button>
     </article>
 
+    <article class="card" id="cardSync">${cardSync()}</article>
+
     <article class="card">
       <h3>Backup</h3>
-      <p class="nota">Battute e scalette sono salvate solo su questo dispositivo. Esporta un backup ogni tanto.</p>
+      <p class="nota">Esporta un backup ogni tanto: è la tua copia di sicurezza, anche con la sincronizzazione attiva.</p>
       <div class="row wrap">
         <button id="backup" class="btn small">Esporta backup</button>
         <label class="btn small">Importa backup<input id="importa" type="file" accept=".json,application/json" hidden /></label>
       </div>
     </article>`
   );
+
+  bindSync();
 
   $("#salvaImp").addEventListener("click", () => {
     const nuove: Impostazioni = {
@@ -715,6 +720,7 @@ function viewImpostazioni() {
       const scIds = new Set(scEsistenti.map((x) => x.id));
       const scNuove = scaletteImp.filter((x) => !scIds.has(x.id));
       saveScalette([...scNuove, ...scEsistenti]);
+      caricaTutto();
       toast(`Importate ${nuove.length} battute${scNuove.length ? ` e ${scNuove.length} scalette` : ""}`);
     } catch {
       toast("File di backup non valido.", true);
@@ -722,9 +728,101 @@ function viewImpostazioni() {
   });
 }
 
+// ---------- sync UI ----------
+
+function cardSync(): string {
+  if (!syncConfigurata()) {
+    return `<h3>🔄 Sincronizzazione</h3>
+      <p class="nota">Non ancora configurata: per ora battute e scalette restano solo su questo dispositivo.</p>`;
+  }
+  const s = infoSync();
+  if (s.email) {
+    const etichetta =
+      s.stato === "sincronizzata"
+        ? `✓ Sincronizzata${s.ultima ? ` · ${new Date(s.ultima).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}` : ""}`
+        : s.stato === "connessione"
+          ? "Sincronizzazione in corso…"
+          : s.stato === "errore"
+            ? `⚠ ${esc(s.messaggio)}`
+            : "";
+    return `<h3>🔄 Sincronizzazione</h3>
+      <p>Connesso come <strong>${esc(s.email)}</strong></p>
+      <p class="nota">${etichetta}</p>
+      <p class="nota">Battute, scalette e impostazioni si aggiornano su tutti i dispositivi collegati a questo account, anche offline (si sincronizzano appena torna la rete). La API key di Claude resta su ogni dispositivo e va inserita su ciascuno.</p>
+      <button id="syncEsci" class="btn small">Esci da questo dispositivo</button>`;
+  }
+  return `<h3>🔄 Sincronizzazione</h3>
+    <p class="nota">Collega telefono e tablet allo stesso account per avere ovunque battute, scalette e impostazioni. Le battute già presenti su questo dispositivo vengono unite a quelle dell'account.</p>
+    <label class="lbl" for="syncEmail">Email</label>
+    <input id="syncEmail" type="email" autocomplete="username" inputmode="email" />
+    <label class="lbl" for="syncPw">Password</label>
+    <input id="syncPw" type="password" autocomplete="current-password" />
+    <div class="row wrap" style="margin-top:12px">
+      <button id="syncAccedi" class="btn primary small">Accedi</button>
+      <button id="syncCrea" class="btn small">Crea account</button>
+      <button id="syncReset" class="btn ghost small">Password dimenticata</button>
+    </div>
+    ${s.stato === "errore" ? `<p class="nota">⚠ ${esc(s.messaggio)}</p>` : ""}`;
+}
+
+function bindSync() {
+  const valori = () => ({
+    email: (app.querySelector("#syncEmail") as HTMLInputElement | null)?.value ?? "",
+    pw: (app.querySelector("#syncPw") as HTMLInputElement | null)?.value ?? "",
+  });
+  const esegui = async (btn: Element | null, fn: () => Promise<void>, ok: string) => {
+    if (!btn) return;
+    btn.addEventListener("click", async () => {
+      (btn as HTMLButtonElement).disabled = true;
+      try {
+        await fn();
+        toast(ok);
+      } catch (e) {
+        toast((e as Error).message, true);
+      } finally {
+        (btn as HTMLButtonElement).disabled = false;
+      }
+    });
+  };
+  void esegui(app.querySelector("#syncAccedi"), () => accedi(valori().email, valori().pw), "Accesso effettuato: sincronizzazione avviata");
+  void esegui(app.querySelector("#syncCrea"), () => registrati(valori().email, valori().pw), "Account creato: sincronizzazione avviata");
+  void esegui(
+    app.querySelector("#syncReset"),
+    async () => {
+      if (!valori().email) throw new Error("Scrivi prima la tua email.");
+      await recuperaPassword(valori().email);
+    },
+    "Ti ho inviato un'email per reimpostare la password"
+  );
+  void esegui(app.querySelector("#syncEsci"), () => esci(), "Disconnesso. I dati restano su questo dispositivo.");
+}
+
+// Sync status changes: refresh the card if Settings is open.
+window.addEventListener(EVENTO_STATO, () => {
+  const card = app.querySelector("#cardSync");
+  if (!card || card.contains(document.activeElement)) return;
+  card.innerHTML = cardSync();
+  bindSync();
+});
+
+// Data arrived from another device: redraw, unless the user is busy here.
+window.addEventListener(EVENTO_DATI, () => {
+  const h = location.hash || "#/";
+  const occupato =
+    !!dettaturaAttiva ||
+    h.startsWith("#/palco/") ||
+    h === "#/" ||
+    document.activeElement instanceof HTMLInputElement ||
+    document.activeElement instanceof HTMLTextAreaElement ||
+    !!app.querySelector(".picker:not(.hidden)") ||
+    !!app.querySelector("#testoEdit:not(.hidden)");
+  if (!occupato) router();
+});
+
 // ---------- boot ----------
 
 router();
+void avviaSync();
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
