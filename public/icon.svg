@@ -1,16 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" fill="#14110f"/>
-  <!-- Sacrilegon: angular devil with trident, grinning with fangs. Straight lines only, one red;
+  <!-- Sacrilegon: angular devil grinning with fangs. Straight lines only, one red;
        eyes and mouth are cut out to the background. -->
-  <g transform="translate(0 40)">
-    <g transform="translate(392 392) rotate(12) scale(0.9)" fill="none" stroke="#e8483b" stroke-width="16" stroke-linejoin="miter">
-      <path d="M0 0V-262M-40-292V-250H40V-292M0-250V-314"/>
-      <path d="M-58-288L-40-326-22-288zM-18-310L0-350 18-310zM22-288L40-326 58-288z" fill="#e8483b" stroke="none"/>
-    </g>
+  <g transform="translate(256 256) scale(1.15) translate(-232 -225)">
     <g fill="#e8483b">
       <path d="M92 200l18-142 22 54 44 40zM372 200l-18-142-22 54-44 40z"/>
-      <path d="M18 392l24-52 70-8 14 60zM446 392l-24-52-70-8-14 60z"/>
-      <!-- dark outline separates head from horns and paws, like the reference's black contour -->
+      <!-- dark outline separates the head from the horns -->
       <path d="M132 150h200l56 50 12 120-30 72H94L64 320l12-120z" stroke="#14110f" stroke-width="12" stroke-linejoin="miter"/>
     </g>
     <g fill="#14110f">
