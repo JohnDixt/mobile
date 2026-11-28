@@ -11,6 +11,7 @@ App per il telefono (web app installabile, PWA) per sviluppare uno spettacolo co
 - **Verifica automatica (facoltativa, a pagamento)**: Claude cerca da solo sul web (fino a 5 ricerche) e dà un verdetto con le battute trovate e le fonti. Si lancia a mano dalla battuta oppure in automatico dopo l'analisi (Impostazioni, spenta di default).
 - **Repertorio**: filtri (anche "Evita: religione" ecc. per adattare la scaletta al pubblico), raggruppamento per tipologia / black humor / scorrettezza / durata, minutaggio totale del materiale, esportazione in `.txt`, preferite.
 - **Scalette**: crea una o più scalette (es. "Open mic Milano"), aggiungi le battute dal repertorio (con i filtri "Evita bersaglio" e scorrettezza massima) e riordinale trascinando la maniglia ⠿. Mostra l'orario di inizio di ogni battuta, la durata totale rispetto all'obiettivo in minuti, il black humor medio, la scorrettezza massima e i bersagli presenti. Esportabile in `.txt`.
+- **Modalità palco**: dalla scaletta, schermo nero a tutto schermo con caratteri grandi (regolabili), titolo e testo della battuta, la successiva in anteprima, pulsanti Avanti/Indietro grandi e swipe. Timer dello spettacolo con tempo rimanente rispetto all'obiettivo, tempo della battuta corrente e ritardo/anticipo sulla tabella di marcia; pausa; elenco per saltare a una battuta. Tiene lo schermo acceso dove il browser lo consente e riprende da dove eri se l'app si chiude.
 - **Backup**: battute e scalette restano sul telefono; esporta/importa un file JSON dalle Impostazioni.
 
 ## Come metterla sul telefono

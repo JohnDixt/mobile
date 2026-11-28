@@ -1,5 +1,6 @@
 import "./style.css";
 import { analizzaBattuta, ErroreClaude, MODELLI, modelloVerifica, verificaOnline } from "./claude";
+import { chiudiPalco, viewPalco } from "./palco";
 import { bindInScaletta, sezioneInScaletta, viewScaletta, viewScalette } from "./scaletta";
 import { avviaDettatura, speechSupported, type Dettatura } from "./speech";
 import {
@@ -54,7 +55,9 @@ function router() {
     dettaturaAttiva.stop();
     dettaturaAttiva = null;
   }
+  chiudiPalco();
   const h = location.hash.replace(/^#/, "") || "/";
+  if (h.startsWith("/palco/")) return viewPalco(decodeURIComponent(h.slice(7)));
   if (h.startsWith("/battuta/")) return viewDettaglio(decodeURIComponent(h.slice(9)));
   if (h === "/repertorio") return viewRepertorio();
   if (h === "/scalette") return viewScalette();

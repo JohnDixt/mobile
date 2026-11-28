@@ -13,6 +13,7 @@ import {
   nuovaScaletta,
   upsertScaletta,
 } from "./store";
+import { palcoInCorso } from "./palco";
 import { $, app, esc, esportaTesto, metriCompatti, nomeFile, shell, toast } from "./ui";
 
 function orologio(sec: number): string {
@@ -86,7 +87,8 @@ export function viewScaletta(id: string) {
     <h2 class="titolo">${esc(sc.nome)}</h2>
     <div id="riepilogo"></div>
     <ol id="ordine" class="ordine"></ol>
-    <button id="aggiungi" class="btn primary block">+ Aggiungi battute</button>
+    <button id="aggiungi" class="btn block">+ Aggiungi battute</button>
+    ${sc.battute.length ? `<a class="btn primary block palco-entra" href="#/palco/${encodeURIComponent(sc.id)}">🎤 ${palcoInCorso(sc.id) ? "Riprendi modalità palco" : "Modalità palco"}</a>` : ""}
     <div class="row wrap actions">
       <label class="obiettivo">Obiettivo <input id="obiettivo" type="number" inputmode="numeric" min="1" max="240" value="${sc.obiettivoMinuti ?? ""}" placeholder="—" /> min</label>
       <button id="esporta" class="btn small">Esporta .txt</button>
