@@ -7,7 +7,8 @@ App per il telefono (web app installabile, PWA) per sviluppare uno spettacolo co
 - **Suggerimenti**: tre riscritture – *più veloce*, *più articolata*, *più divertente* – con il perché. Puoi adottarne una con un tocco.
 - **Catalogo**: tipologia (osservazionale, one-liner, black humor, satira…), intensità di black humor 0–5, durata stimata sul palco, temi.
 - **Originalità**: giudizio (originale / nella media / scontata, voto 1–10) e segnalazione di cliché o battute simili note.
-- **Verifica online**: Claude cerca sul web (fino a 5 ricerche, in italiano e inglese) battute uguali o simili e mostra verdetto (originale / simile / già esistente), le battute trovate con i link e le fonti consultate. Si lancia da ogni battuta o in automatico dopo l'analisi (Impostazioni).
+- **Esiste già? (gratis)**: in ogni battuta trovi 3–4 ricerche già pronte (preparate da Claude durante l'analisi, senza costi in più) con i pulsanti Google, YouTube e Reddit. Guardi i risultati e segni tu: originale, simile o già esistente.
+- **Verifica automatica (facoltativa, a pagamento)**: Claude cerca da solo sul web (fino a 5 ricerche) e dà un verdetto con le battute trovate e le fonti. Si lancia a mano dalla battuta oppure in automatico dopo l'analisi (Impostazioni, spenta di default).
 - **Repertorio**: filtri, raggruppamento per tipologia / black humor / durata, minutaggio totale del materiale, esportazione in `.txt`, preferite.
 - **Backup**: le battute restano sul telefono; esporta/importa un file JSON dalle Impostazioni.
 
@@ -24,7 +25,7 @@ Il riconoscimento vocale usa quello del telefono (Safari su iOS, Chrome su Andro
 
 ## Costi
 
-Ogni analisi è una chiamata all'API di Claude pagata con la tua chiave. Con Claude Opus 5.5 (predefinito) una battuta costa indicativamente pochi centesimi; nelle Impostazioni puoi scegliere Sonnet 5.5 o Haiku 5.5 per spendere meno. La verifica online costa in più (le ricerche web sono a pagamento: circa 1 centesimo di dollaro l'una, più i token delle pagine lette); con Haiku la verifica usa Sonnet 5.5, perché Haiku non supporta la ricerca web.
+Ogni analisi è una chiamata all'API di Claude pagata con la tua chiave. Con Claude Opus 5.5 (predefinito) una battuta costa indicativamente pochi centesimi; nelle Impostazioni puoi scegliere Sonnet 5.5 o Haiku 5.5 per spendere meno. La ricerca gratuita non costa nulla. La verifica automatica, invece, costa in più (le ricerche web sono a pagamento: circa 1 centesimo di dollaro l'una, più i token delle pagine lette); con Haiku la verifica usa Sonnet 5.5, perché Haiku non supporta la ricerca web.
 
 ## Sviluppo
 

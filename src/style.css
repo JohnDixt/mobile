@@ -166,3 +166,12 @@ details ul { margin: 6px 0 0; padding-left: 20px; }
 .simili li, .fonti li { margin-bottom: 6px; word-break: break-word; }
 .card a[target="_blank"] { color: var(--accent-2); }
 .check.toggle { margin-top: 16px; font-size: 15px; color: var(--text); }
+
+/* free manual search */
+.query { border-top: 1px solid var(--line); padding: 10px 0; }
+.query-testo { font-size: 15px; margin: 0 0 8px !important; word-break: break-word; }
+.query-btn { display: flex; gap: 8px; flex-wrap: wrap; }
+.query-btn .btn { text-decoration: none; }
+.verdetto.sel { border-color: currentColor; }
+details.card.pagamento summary { color: var(--muted); font-weight: 600; font-size: 15px; }
+details.card.pagamento[open] summary { margin-bottom: 8px; }

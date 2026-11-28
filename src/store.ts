@@ -39,6 +39,14 @@ export interface Analisi {
   originalita_giudizio: "originale" | "nella media" | "scontata";
   originalita_motivazione: string;
   battute_simili_note: string;
+  ricerche_suggerite?: string[]; // missing on jokes analysed before this field existed
+}
+
+export type VerdettoOnline = "originale" | "simile" | "già esistente";
+
+export interface VerificaManuale {
+  verdetto: VerdettoOnline;
+  data: number;
 }
 
 export interface Battuta {
@@ -49,7 +57,8 @@ export interface Battuta {
   testo: string; // current working text (corrected or chosen variant)
   durataRegistrazione?: number; // seconds actually spoken while recording
   analisi?: Analisi;
-  verificaOnline?: VerificaOnline;
+  verificaOnline?: VerificaOnline; // paid: Claude searched the web
+  verificaManuale?: VerificaManuale; // free: the comedian searched and judged
   preferita?: boolean;
 }
 
@@ -116,6 +125,35 @@ export function upsertBattuta(b: Battuta) {
 
 export function deleteBattuta(id: string) {
   saveBattute(getBattute().filter((b) => b.id !== id));
+}
+
+const STOPWORDS = new Set(
+  ("il lo la i gli le un uno una di a da in con su per tra fra e ed o ma che chi cui non si mi ti ci vi ne " +
+    "del dello della dei degli delle al allo alla ai agli alle dal dalla dai nel nello nella nei negli nelle " +
+    "sul sulla sui col è sono era ho hai ha abbiamo hanno mio mia miei mie tuo tua suo sua questo questa quello " +
+    "quella come quando dove perché poi più anche già molto tutto tutti così io tu lui lei noi voi loro me te").split(" ")
+);
+
+function paroleChiave(testo: string): string[] {
+  const viste = new Set<string>();
+  return testo
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s']/gu, " ")
+    .split(/[\s']+/)
+    .filter((w) => w.length > 2 && !STOPWORDS.has(w) && !viste.has(w) && viste.add(w));
+}
+
+/** Free search queries: Claude's suggestions when available, otherwise built from the text. */
+export function ricercheBattuta(b: Battuta): string[] {
+  const s = b.analisi?.ricerche_suggerite?.map((q) => q.trim()).filter(Boolean);
+  if (s?.length) return s.slice(0, 4);
+  const frasi = b.testo.split(/(?<=[.!?…])\s+/).map((f) => f.trim()).filter(Boolean);
+  const punch = (frasi[frasi.length - 1] ?? b.testo).replace(/[.!?…"“”]+$/g, "").split(/\s+/).slice(-8).join(" ");
+  const out = [`"${punch}"`];
+  const chiave = paroleChiave(b.testo).slice(0, 6).join(" ");
+  if (chiave) out.push(`${chiave} battuta`);
+  if (b.analisi?.tag.length) out.push(`${b.analisi.tag.slice(0, 3).join(" ")} stand up comedy`);
+  return out;
 }
 
 export function nuovoId(): string {

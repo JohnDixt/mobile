@@ -3,6 +3,8 @@ import { analizzaBattuta, ErroreClaude, MODELLI, modelloVerifica, verificaOnline
 import { avviaDettatura, speechSupported, type Dettatura } from "./speech";
 import {
   TIPOLOGIE,
+  type VerdettoOnline,
+  ricercheBattuta,
   type Battuta,
   type Impostazioni,
   deleteBattuta,
@@ -54,12 +56,24 @@ function badgeOriginalita(b: Battuta): string {
   return `<span class="chip chip-${cls}">${esc(a.originalita_giudizio)} · ${a.originalita_punteggio}/10</span>`;
 }
 
+function clsVerdetto(v: VerdettoOnline) {
+  return v === "originale" ? "ok" : v === "già esistente" ? "bad" : "mid";
+}
+
+/** Online-check chip: the comedian's own verdict wins over Claude's paid one. */
 function badgeOnline(b: Battuta): string {
+  const m = b.verificaManuale;
+  if (m) return `<span class="chip chip-${clsVerdetto(m.verdetto)}">🔎 ${esc(m.verdetto)}</span>`;
   const v = b.verificaOnline;
   if (!v) return "";
-  const cls = v.verdetto === "originale" ? "ok" : v.verdetto === "già esistente" ? "bad" : "mid";
-  return `<span class="chip chip-${cls}">🌐 ${esc(v.verdetto)}</span>`;
+  return `<span class="chip chip-${clsVerdetto(v.verdetto)}">🌐 ${esc(v.verdetto)}</span>`;
 }
+
+const MOTORI = [
+  { nome: "Google", url: (q: string) => `https://www.google.com/search?q=${encodeURIComponent(q)}` },
+  { nome: "YouTube", url: (q: string) => `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}` },
+  { nome: "Reddit", url: (q: string) => `https://www.reddit.com/search/?q=${encodeURIComponent(q)}` },
+];
 
 function linkEsterno(url: string, testo: string): string {
   return url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer nofollow">${esc(testo)}</a>` : esc(testo);
@@ -105,6 +119,7 @@ function battutaComeTesto(b: Battuta): string {
       ""
     );
   }
+  if (b.verificaManuale) righe.push(`Verifica online (tua): ${b.verificaManuale.verdetto}`, "");
   const v = b.verificaOnline;
   if (v) {
     righe.push(`Verifica online: ${v.verdetto} (${v.punteggio}/10) – ${v.sintesi}`);
@@ -308,6 +323,27 @@ async function verifica(id: string) {
   }
 }
 
+function sezioneRicercaGratis(b: Battuta): string {
+  const m = b.verificaManuale;
+  const scelte: VerdettoOnline[] = ["originale", "simile", "già esistente"];
+  return `<article class="card">
+    <h3>🔎 Esiste già? Cerca tu (gratis)</h3>
+    <p class="nota">Ricerche già pronte: tocca un pulsante e guarda i risultati.</p>
+    ${ricercheBattuta(b)
+      .map(
+        (q) => `<div class="query">
+          <p class="query-testo">${esc(q)}</p>
+          <div class="query-btn">${MOTORI.map((mo) => `<a class="btn small" href="${esc(mo.url(q))}" target="_blank" rel="noopener noreferrer">${mo.nome}</a>`).join("")}</div>
+        </div>`
+      )
+      .join("")}
+    <p class="lbl">Cosa hai trovato?</p>
+    <div class="row wrap">${scelte
+      .map((s) => `<button class="btn small verdetto ${m?.verdetto === s ? `sel chip-${clsVerdetto(s)}` : ""}" data-verdetto="${s}">${s[0].toUpperCase() + s.slice(1)}</button>`)
+      .join("")}</div>
+  </article>`;
+}
+
 function sezioneVerifica(b: Battuta): string {
   const v = b.verificaOnline;
   if (inVerifica.has(b.id)) {
@@ -317,12 +353,12 @@ function sezioneVerifica(b: Battuta): string {
   const notaModello =
     modelloVerifica(imp) !== imp.modello ? `<p class="nota">La ricerca web usa Claude Sonnet 5.5 (Haiku non la supporta).</p>` : "";
   if (!v) {
-    return `<article class="card">
-      <h3>🌐 Verifica online</h3>
-      <p class="nota">Claude cerca sul web battute uguali o simili (comici, raccolte, meme, video). Costa un po' più dell'analisi: fino a 5 ricerche.</p>
+    return `<details class="card pagamento">
+      <summary>🌐 Verifica automatica con Claude (a pagamento)</summary>
+      <p class="nota">Claude cerca da solo sul web e ti dà un verdetto con le fonti. Costa qualche centesimo a verifica (fino a 5 ricerche più le pagine lette). Usala solo sulle battute su cui hai dubbi.</p>
       ${notaModello}
-      <button id="verificaBtn" class="btn primary small">Cerca battute simili online</button>
-    </article>`;
+      <button id="verificaBtn" class="btn small">Avvia verifica a pagamento</button>
+    </details>`;
   }
   const cls = v.verdetto === "originale" ? "ok" : v.verdetto === "già esistente" ? "bad" : "mid";
   return `<article class="card">
@@ -419,6 +455,7 @@ function viewDettaglio(id: string) {
         : ""
     }
 
+    ${sezioneRicercaGratis(b)}
     ${a || b.verificaOnline ? sezioneVerifica(b) : ""}
 
     <div class="row wrap actions">
@@ -464,6 +501,15 @@ function viewDettaglio(id: string) {
   app.querySelector("#analizzaBtn")?.addEventListener("click", () => analizza(id));
   app.querySelector("#rianalizza")?.addEventListener("click", () => analizza(id));
   app.querySelector("#verificaBtn")?.addEventListener("click", () => verifica(id));
+  app.querySelectorAll<HTMLButtonElement>("[data-verdetto]").forEach((el) =>
+    el.addEventListener("click", () => {
+      const v = el.dataset.verdetto as VerdettoOnline;
+      // Tapping the selected verdict again clears it.
+      b.verificaManuale = b.verificaManuale?.verdetto === v ? undefined : { verdetto: v, data: Date.now() };
+      upsertBattuta(b);
+      ricarica();
+    })
+  );
   $("#esporta").addEventListener("click", () => esportaTesto(`${nomeFile(a?.titolo ?? "battuta")}.txt`, battutaComeTesto(b)));
   $("#elimina").addEventListener("click", () => {
     if (!confirm("Eliminare definitivamente questa battuta?")) return;
@@ -659,8 +705,8 @@ function viewImpostazioni() {
       <textarea id="stile" rows="4" placeholder="Es. stand-up autobiografica, ritmo lento, molto cinico, uso il dialetto romano, pubblico 25–45 anni…">${esc(imp.stileComico)}</textarea>
       <p class="nota">Claude lo usa per proporre riscritture che suonino come te.</p>
 
-      <label class="check toggle"><input id="autoVerifica" type="checkbox" ${imp.verificaAutomatica ? "checked" : ""}/> Verifica originalità online dopo ogni analisi</label>
-      <p class="nota">Se spenta, puoi lanciarla a mano da ogni battuta. Ogni verifica fa fino a 5 ricerche web (costo extra).</p>
+      <label class="check toggle"><input id="autoVerifica" type="checkbox" ${imp.verificaAutomatica ? "checked" : ""}/> Verifica automatica con Claude dopo ogni analisi (a pagamento)</label>
+      <p class="nota">Se spenta (consigliato), in ogni battuta trovi le ricerche gratuite già pronte e puoi lanciare la verifica a pagamento solo quando serve.</p>
 
       <button id="salvaImp" class="btn primary block">Salva</button>
     </article>

@@ -44,6 +44,12 @@ const SCHEMA = {
     originalita_punteggio: { type: "integer", description: "Da 1 (stravista) a 10 (mai sentita)." },
     originalita_giudizio: { type: "string", enum: ["originale", "nella media", "scontata"] },
     originalita_motivazione: { type: "string" },
+    ricerche_suggerite: {
+      type: "array",
+      items: { type: "string" },
+      description:
+        "3-4 query per cercare su Google/YouTube se la battuta esiste già: la punchline o la frase chiave tra virgolette, la premessa in parole chiave, una versione in inglese. Brevi (max 8 parole).",
+    },
     battute_simili_note: {
       type: "string",
       description: "Se l'idea ricorda battute o comici famosi, cliché o premesse molto usate, indicalo. Altrimenti stringa vuota.",
@@ -65,6 +71,7 @@ const SCHEMA = {
     "originalita_giudizio",
     "originalita_motivazione",
     "battute_simili_note",
+    "ricerche_suggerite",
   ],
   additionalProperties: false,
 };
