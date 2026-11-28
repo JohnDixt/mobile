@@ -1,15 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" fill="#14110f"/>
-  <!-- Devil laughing hard: straight lines only, a single red; features are cut out to the background. -->
-  <g fill="#e8483b">
-    <path d="M132 206L108 56l94 118zM380 206l24-150-94 118z"/>
-    <path d="M140 182h232l52 72-20 124-100 80h-96L108 378 88 254z"/>
-    <path d="M224 456l32 50 32-50z"/>
+  <!-- Sacrilegon: angular devil with trident, grinning with fangs. Straight lines only, one red;
+       eyes and mouth are cut out to the background. -->
+  <g transform="translate(0 40)">
+    <g transform="translate(392 392) rotate(12) scale(0.9)" fill="none" stroke="#e8483b" stroke-width="16" stroke-linejoin="miter">
+      <path d="M0 0V-262M-40-292V-250H40V-292M0-250V-314"/>
+      <path d="M-58-288L-40-326-22-288zM-18-310L0-350 18-310zM22-288L40-326 58-288z" fill="#e8483b" stroke="none"/>
+    </g>
+    <g fill="#e8483b">
+      <path d="M92 200l18-142 22 54 44 40zM372 200l-18-142-22 54-44 40z"/>
+      <path d="M18 392l24-52 70-8 14 60zM446 392l-24-52-70-8-14 60z"/>
+      <!-- dark outline separates head from horns and paws, like the reference's black contour -->
+      <path d="M132 150h200l56 50 12 120-30 72H94L64 320l12-120z" stroke="#14110f" stroke-width="12" stroke-linejoin="miter"/>
+    </g>
+    <g fill="#14110f">
+      <path d="M128 222l86 32-14 26-52-6zM336 222l-86 32 14 26 52-6z"/>
+      <path d="M128 292l30 16h148l30-16-38 64H166z"/>
+    </g>
+    <g fill="#e8483b">
+      <path d="M182 254h14v14h-14zM268 254h14v14h-14z"/>
+      <path d="M176 308h24l-12 26zM264 308h24l-12 26z"/>
+    </g>
   </g>
-  <g fill="#14110f">
-    <path d="M148 194l92 24-5 19-92-24zM364 194l-92 24 5 19 92-24z"/>
-    <path d="M138 300h236l-58 112H196z"/>
-  </g>
-  <path d="M166 272l38-28 38 28M270 272l38-28 38 28" fill="none" stroke="#14110f" stroke-width="18" stroke-linejoin="miter" stroke-linecap="square"/>
-  <path d="M174 300h26l-13 30zM312 300h26l-13 30z" fill="#e8483b"/>
 </svg>
