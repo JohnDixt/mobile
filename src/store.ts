@@ -1,4 +1,5 @@
 // Local persistence: everything stays on the phone (localStorage).
+import type { VerificaOnline } from "./claude";
 
 export const TIPOLOGIE = [
   "osservazionale",
@@ -48,6 +49,7 @@ export interface Battuta {
   testo: string; // current working text (corrected or chosen variant)
   durataRegistrazione?: number; // seconds actually spoken while recording
   analisi?: Analisi;
+  verificaOnline?: VerificaOnline;
   preferita?: boolean;
 }
 
@@ -56,6 +58,7 @@ export interface Impostazioni {
   modello: string;
   sforzo: "low" | "medium" | "high";
   stileComico: string; // free notes about the comedian's voice, used as context
+  verificaAutomatica: boolean; // run the web originality check right after each analysis
 }
 
 const K_BATTUTE = "battute.v1";
@@ -83,6 +86,7 @@ export const DEFAULT_IMPOSTAZIONI: Impostazioni = {
   modello: "claude-opus-5-5",
   sforzo: "medium",
   stileComico: "",
+  verificaAutomatica: false,
 };
 
 export function getImpostazioni(): Impostazioni {

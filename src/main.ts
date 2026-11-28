@@ -1,5 +1,5 @@
 import "./style.css";
-import { analizzaBattuta, ErroreClaude, MODELLI } from "./claude";
+import { analizzaBattuta, ErroreClaude, MODELLI, modelloVerifica, verificaOnline } from "./claude";
 import { avviaDettatura, speechSupported, type Dettatura } from "./speech";
 import {
   TIPOLOGIE,
@@ -54,6 +54,17 @@ function badgeOriginalita(b: Battuta): string {
   return `<span class="chip chip-${cls}">${esc(a.originalita_giudizio)} · ${a.originalita_punteggio}/10</span>`;
 }
 
+function badgeOnline(b: Battuta): string {
+  const v = b.verificaOnline;
+  if (!v) return "";
+  const cls = v.verdetto === "originale" ? "ok" : v.verdetto === "già esistente" ? "bad" : "mid";
+  return `<span class="chip chip-${cls}">🌐 ${esc(v.verdetto)}</span>`;
+}
+
+function linkEsterno(url: string, testo: string): string {
+  return url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer nofollow">${esc(testo)}</a>` : esc(testo);
+}
+
 async function esportaTesto(nome: string, contenuto: string) {
   const file = new File([contenuto], nome, { type: "text/plain" });
   if (navigator.canShare?.({ files: [file] })) {
@@ -93,6 +104,12 @@ function battutaComeTesto(b: Battuta): string {
       a.piu_divertente.testo,
       ""
     );
+  }
+  const v = b.verificaOnline;
+  if (v) {
+    righe.push(`Verifica online: ${v.verdetto} (${v.punteggio}/10) – ${v.sintesi}`);
+    for (const s of v.simili) righe.push(`  • ${s.descrizione}${s.url ? ` – ${s.url}` : ""}`);
+    righe.push("");
   }
   righe.push(`Trascrizione originale: ${b.trascrizione}`);
   return righe.join("\n");
@@ -259,12 +276,71 @@ async function analizza(id: string) {
       upsertBattuta(cur);
     }
     toast("Analisi pronta");
+    if (getImpostazioni().verificaAutomatica) void verifica(id);
   } catch (e) {
     toast(e instanceof ErroreClaude ? e.message : `Errore: ${(e as Error).message}`, true);
   } finally {
     inAnalisi.delete(id);
     if (location.hash === `#/battuta/${id}`) viewDettaglio(id);
   }
+}
+
+const inVerifica = new Set<string>();
+
+async function verifica(id: string) {
+  const b = getBattute().find((x) => x.id === id);
+  if (!b || inVerifica.has(id)) return;
+  inVerifica.add(id);
+  if (location.hash === `#/battuta/${id}`) viewDettaglio(id);
+  try {
+    const v = await verificaOnline(b.testo, getImpostazioni());
+    const cur = getBattute().find((x) => x.id === id);
+    if (cur) {
+      cur.verificaOnline = v;
+      upsertBattuta(cur);
+    }
+    toast("Verifica online completata");
+  } catch (e) {
+    toast(e instanceof ErroreClaude ? e.message : `Errore: ${(e as Error).message}`, true);
+  } finally {
+    inVerifica.delete(id);
+    if (location.hash === `#/battuta/${id}`) viewDettaglio(id);
+  }
+}
+
+function sezioneVerifica(b: Battuta): string {
+  const v = b.verificaOnline;
+  if (inVerifica.has(b.id)) {
+    return `<div class="card loading"><div class="spinner"></div><p>Claude sta cercando battute simili online…</p></div>`;
+  }
+  const imp = getImpostazioni();
+  const notaModello =
+    modelloVerifica(imp) !== imp.modello ? `<p class="nota">La ricerca web usa Claude Sonnet 5.5 (Haiku non la supporta).</p>` : "";
+  if (!v) {
+    return `<article class="card">
+      <h3>🌐 Verifica online</h3>
+      <p class="nota">Claude cerca sul web battute uguali o simili (comici, raccolte, meme, video). Costa un po' più dell'analisi: fino a 5 ricerche.</p>
+      ${notaModello}
+      <button id="verificaBtn" class="btn primary small">Cerca battute simili online</button>
+    </article>`;
+  }
+  const cls = v.verdetto === "originale" ? "ok" : v.verdetto === "già esistente" ? "bad" : "mid";
+  return `<article class="card">
+    <div class="row-between"><h3>🌐 Verifica online</h3><span class="chip chip-${cls}">${esc(v.verdetto)} · ${v.punteggio}/10</span></div>
+    <p>${esc(v.sintesi)}</p>
+    ${
+      v.simili.length
+        ? `<p><strong>Battute simili trovate:</strong></p><ul class="simili">${v.simili.map((s) => `<li>${linkEsterno(s.url, s.descrizione)}</li>`).join("")}</ul>`
+        : `<p class="nota">Nessuna battuta simile trovata online.</p>`
+    }
+    ${
+      v.fonti.length
+        ? `<details><summary>Fonti consultate (${v.fonti.length})</summary><ul class="fonti">${v.fonti.map((f) => `<li>${linkEsterno(f.url, f.titolo)}</li>`).join("")}</ul></details>`
+        : ""
+    }
+    <p class="nota">${v.ricerche} ricerche · ${new Date(v.data).toLocaleDateString("it-IT")}. Non trovare nulla non garantisce che la battuta sia inedita.</p>
+    <button id="verificaBtn" class="btn small">Ripeti verifica</button>
+  </article>`;
 }
 
 // ---------- Dettaglio ----------
@@ -301,6 +377,7 @@ function viewDettaglio(id: string) {
       <span class="chip">⏱ ${formatDurata(durataBattuta(b))}</span>
       ${a ? `<span class="chip">Black humor ${meterBH(a.black_humor)}</span>` : ""}
       ${badgeOriginalita(b)}
+      ${badgeOnline(b)}
     </div>
 
     <article class="card">
@@ -337,10 +414,12 @@ function viewDettaglio(id: string) {
         <p><strong>Black humor ${a.black_humor}/5:</strong> ${esc(a.black_humor_motivazione)}</p>
         <p><strong>Temi:</strong> ${a.tag.map(esc).join(", ")}</p>
         ${b.durataRegistrazione ? `<p class="nota">Durata registrazione: ${formatDurata(b.durataRegistrazione)}</p>` : ""}
-        <p class="nota">L'originalità è un parere di Claude basato sulla sua conoscenza della comicità, senza ricerca online.</p>
+        <p class="nota">Questo giudizio di originalità si basa sulla conoscenza di Claude; la verifica online qui sotto cerca sul web.</p>
       </article>`
         : ""
     }
+
+    ${a || b.verificaOnline ? sezioneVerifica(b) : ""}
 
     <div class="row wrap actions">
       ${a && !loading ? `<button id="rianalizza" class="btn small">Rianalizza</button>` : ""}
@@ -384,6 +463,7 @@ function viewDettaglio(id: string) {
   );
   app.querySelector("#analizzaBtn")?.addEventListener("click", () => analizza(id));
   app.querySelector("#rianalizza")?.addEventListener("click", () => analizza(id));
+  app.querySelector("#verificaBtn")?.addEventListener("click", () => verifica(id));
   $("#esporta").addEventListener("click", () => esportaTesto(`${nomeFile(a?.titolo ?? "battuta")}.txt`, battutaComeTesto(b)));
   $("#elimina").addEventListener("click", () => {
     if (!confirm("Eliminare definitivamente questa battuta?")) return;
@@ -535,7 +615,7 @@ function viewRepertorio() {
                 (b) => `<a class="item" href="#/battuta/${encodeURIComponent(b.id)}">
                   <div class="item-top"><strong>${b.preferita ? "★ " : ""}${esc(b.analisi?.titolo ?? "Da analizzare")}</strong><span>${formatDurata(durataBattuta(b))}</span></div>
                   <p>${esc(b.testo.length > 140 ? b.testo.slice(0, 140) + "…" : b.testo)}</p>
-                  <div class="chips small">${b.analisi ? meterBH(b.analisi.black_humor) : ""}${badgeOriginalita(b)}</div>
+                  <div class="chips small">${b.analisi ? meterBH(b.analisi.black_humor) : ""}${badgeOriginalita(b)}${badgeOnline(b)}</div>
                 </a>`
               )
               .join("")}`;
@@ -579,6 +659,9 @@ function viewImpostazioni() {
       <textarea id="stile" rows="4" placeholder="Es. stand-up autobiografica, ritmo lento, molto cinico, uso il dialetto romano, pubblico 25–45 anni…">${esc(imp.stileComico)}</textarea>
       <p class="nota">Claude lo usa per proporre riscritture che suonino come te.</p>
 
+      <label class="check toggle"><input id="autoVerifica" type="checkbox" ${imp.verificaAutomatica ? "checked" : ""}/> Verifica originalità online dopo ogni analisi</label>
+      <p class="nota">Se spenta, puoi lanciarla a mano da ogni battuta. Ogni verifica fa fino a 5 ricerche web (costo extra).</p>
+
       <button id="salvaImp" class="btn primary block">Salva</button>
     </article>
 
@@ -598,6 +681,7 @@ function viewImpostazioni() {
       modello: ($("#modello") as HTMLSelectElement).value,
       sforzo: ($("#sforzo") as HTMLSelectElement).value as Impostazioni["sforzo"],
       stileComico: ($("#stile") as HTMLTextAreaElement).value,
+      verificaAutomatica: ($("#autoVerifica") as HTMLInputElement).checked,
     };
     saveImpostazioni(nuove);
     toast("Impostazioni salvate");
