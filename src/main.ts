@@ -1,0 +1,648 @@
+import "./style.css";
+import { analizzaBattuta, ErroreClaude, MODELLI } from "./claude";
+import { avviaDettatura, speechSupported, type Dettatura } from "./speech";
+import {
+  TIPOLOGIE,
+  type Battuta,
+  type Impostazioni,
+  deleteBattuta,
+  durataBattuta,
+  durataDaTesto,
+  fasciaDurata,
+  formatDurata,
+  getBattute,
+  getImpostazioni,
+  nuovoId,
+  saveBattute,
+  saveImpostazioni,
+  upsertBattuta,
+} from "./store";
+
+const app = document.querySelector<HTMLDivElement>("#app")!;
+
+// ---------- helpers ----------
+
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
+function $(sel: string): HTMLElement {
+  return app.querySelector<HTMLElement>(sel)!;
+}
+
+function toast(msg: string, err = false) {
+  const t = document.createElement("div");
+  t.className = "toast" + (err ? " toast-err" : "");
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), err ? 5000 : 2500);
+}
+
+const MIC_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+const STOP_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>`;
+
+function meterBH(n: number): string {
+  let s = "";
+  for (let i = 1; i <= 5; i++) s += `<span class="dot ${i <= n ? "on" : ""}"></span>`;
+  return `<span class="meter" title="Black humor ${n}/5">${s}</span>`;
+}
+
+function badgeOriginalita(b: Battuta): string {
+  const a = b.analisi;
+  if (!a) return "";
+  const cls = a.originalita_giudizio === "originale" ? "ok" : a.originalita_giudizio === "scontata" ? "bad" : "mid";
+  return `<span class="chip chip-${cls}">${esc(a.originalita_giudizio)} · ${a.originalita_punteggio}/10</span>`;
+}
+
+async function esportaTesto(nome: string, contenuto: string) {
+  const file = new File([contenuto], nome, { type: "text/plain" });
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: nome });
+      return;
+    } catch (e) {
+      if ((e as Error).name === "AbortError") return;
+    }
+  }
+  const url = URL.createObjectURL(file);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nome;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function battutaComeTesto(b: Battuta): string {
+  const a = b.analisi;
+  const righe = [a?.titolo ?? "Battuta", "", b.testo, ""];
+  if (a) {
+    righe.push(
+      `Tipologia: ${a.tipologia}`,
+      `Temi: ${a.tag.join(", ")}`,
+      `Black humor: ${a.black_humor}/5`,
+      `Durata stimata: ${formatDurata(a.durata_stimata_secondi)}`,
+      `Originalità: ${a.originalita_giudizio} (${a.originalita_punteggio}/10) – ${a.originalita_motivazione}`,
+      "",
+      "— Più veloce —",
+      a.piu_veloce.testo,
+      "",
+      "— Più articolata —",
+      a.piu_articolata.testo,
+      "",
+      "— Più divertente —",
+      a.piu_divertente.testo,
+      ""
+    );
+  }
+  righe.push(`Trascrizione originale: ${b.trascrizione}`);
+  return righe.join("\n");
+}
+
+function nomeFile(s: string) {
+  return (s || "battuta").toLowerCase().replace(/[^a-z0-9àèéìòù]+/gi, "-").replace(/^-|-$/g, "").slice(0, 40) || "battuta";
+}
+
+// ---------- layout / router ----------
+
+let dettaturaAttiva: Dettatura | null = null;
+
+function shell(attivo: string, contenuto: string) {
+  app.innerHTML = `
+    <main class="view">${contenuto}</main>
+    <nav class="tabbar">
+      <a href="#/" class="${attivo === "rec" ? "on" : ""}">${MIC_SVG}<span>Registra</span></a>
+      <a href="#/repertorio" class="${attivo === "rep" ? "on" : ""}"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg><span>Repertorio</span></a>
+      <a href="#/impostazioni" class="${attivo === "imp" ? "on" : ""}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Impostazioni</span></a>
+    </nav>`;
+}
+
+function router() {
+  if (dettaturaAttiva) {
+    dettaturaAttiva.stop();
+    dettaturaAttiva = null;
+  }
+  const h = location.hash.replace(/^#/, "") || "/";
+  if (h.startsWith("/battuta/")) return viewDettaglio(decodeURIComponent(h.slice(9)));
+  if (h === "/repertorio") return viewRepertorio();
+  if (h === "/impostazioni") return viewImpostazioni();
+  return viewRegistra();
+}
+
+window.addEventListener("hashchange", router);
+
+// ---------- Registra ----------
+
+function viewRegistra() {
+  const supportato = speechSupported();
+  const senzaKey = !getImpostazioni().apiKey;
+  shell(
+    "rec",
+    `
+    <header class="top"><h1>Battute</h1><p class="sub">Laboratorio comico</p></header>
+    ${senzaKey ? `<a class="banner" href="#/impostazioni">Inserisci la tua API key di Claude per correzioni e suggerimenti →</a>` : ""}
+    <section class="stage">
+      ${
+        supportato
+          ? `<button id="rec" class="rec" aria-label="Registra">${MIC_SVG}</button>
+             <div id="stato" class="stato">Premi e racconta la battuta</div>
+             <div id="timer" class="timer"></div>`
+          : `<p class="avviso">Il riconoscimento vocale non è disponibile in questo browser. Usa Chrome su Android o Safari su iPhone, oppure scrivi la battuta qui sotto (puoi usare anche il microfono della tastiera).</p>`
+      }
+    </section>
+    <section id="editor" class="${supportato ? "hidden" : ""}">
+      <label class="lbl" for="testo">Trascrizione</label>
+      <textarea id="testo" rows="6" placeholder="La tua battuta…"></textarea>
+      <p id="live" class="live"></p>
+      <div class="row">
+        <button id="analizza" class="btn primary">Correggi e analizza</button>
+        <button id="salva" class="btn">Salva così</button>
+      </div>
+      <button id="scarta" class="btn ghost small">Scarta</button>
+    </section>`
+  );
+
+  const ta = $("#testo") as HTMLTextAreaElement;
+  const editor = $("#editor");
+  let durata: number | undefined;
+
+  if (supportato) {
+    const btn = $("#rec");
+    const stato = $("#stato");
+    const timer = $("#timer");
+    const live = $("#live");
+    let t0 = 0;
+    let tick: number | undefined;
+
+    btn.addEventListener("click", () => {
+      if (dettaturaAttiva) {
+        dettaturaAttiva.stop();
+        return;
+      }
+      const prima = ta.value.trim();
+      editor.classList.remove("hidden");
+      btn.classList.add("on");
+      btn.innerHTML = STOP_SVG;
+      stato.textContent = "Ti ascolto… premi per fermare";
+      t0 = Date.now();
+      tick = window.setInterval(() => (timer.textContent = formatDurata(Math.round((Date.now() - t0) / 1000))), 500);
+
+      dettaturaAttiva = avviaDettatura({
+        onText(fin, prov) {
+          ta.value = [prima, fin].filter(Boolean).join(" ");
+          live.textContent = prov;
+        },
+        onEnd(fin) {
+          clearInterval(tick);
+          dettaturaAttiva = null;
+          durata = (durata ?? 0) + Math.round((Date.now() - t0) / 1000);
+          ta.value = [prima, fin].filter(Boolean).join(" ");
+          live.textContent = "";
+          btn.classList.remove("on");
+          btn.innerHTML = MIC_SVG;
+          stato.textContent = ta.value ? "Rileggi, correggi se serve, poi analizza. Premi il microfono per aggiungere." : "Non ho sentito nulla. Riprova.";
+        },
+        onError(msg) {
+          toast(msg, true);
+        },
+      });
+    });
+  }
+
+  const nuova = (): Battuta | null => {
+    const testo = ta.value.trim();
+    if (!testo) {
+      toast("Non c'è nessun testo da salvare.", true);
+      return null;
+    }
+    if (dettaturaAttiva) dettaturaAttiva.stop();
+    const now = Date.now();
+    return { id: nuovoId(), creata: now, aggiornata: now, trascrizione: testo, testo, durataRegistrazione: durata };
+  };
+
+  $("#salva").addEventListener("click", () => {
+    const b = nuova();
+    if (!b) return;
+    upsertBattuta(b);
+    toast("Battuta salvata");
+    location.hash = `#/battuta/${b.id}`;
+  });
+
+  $("#analizza").addEventListener("click", async () => {
+    const b = nuova();
+    if (!b) return;
+    upsertBattuta(b); // never lose the take, even if the analysis fails
+    location.hash = `#/battuta/${b.id}`;
+    await analizza(b.id);
+  });
+
+  $("#scarta").addEventListener("click", () => {
+    if (ta.value && !confirm("Scartare questa trascrizione?")) return;
+    router();
+  });
+}
+
+// ---------- analysis ----------
+
+const inAnalisi = new Set<string>();
+
+async function analizza(id: string) {
+  const b = getBattute().find((x) => x.id === id);
+  if (!b || inAnalisi.has(id)) return;
+  inAnalisi.add(id);
+  if (location.hash === `#/battuta/${id}`) viewDettaglio(id);
+  try {
+    const a = await analizzaBattuta(b.testo, getImpostazioni());
+    const cur = getBattute().find((x) => x.id === id);
+    if (cur) {
+      cur.analisi = a;
+      cur.testo = a.testo_corretto;
+      upsertBattuta(cur);
+    }
+    toast("Analisi pronta");
+  } catch (e) {
+    toast(e instanceof ErroreClaude ? e.message : `Errore: ${(e as Error).message}`, true);
+  } finally {
+    inAnalisi.delete(id);
+    if (location.hash === `#/battuta/${id}`) viewDettaglio(id);
+  }
+}
+
+// ---------- Dettaglio ----------
+
+function viewDettaglio(id: string) {
+  const b = getBattute().find((x) => x.id === id);
+  if (!b) {
+    location.hash = "#/repertorio";
+    return;
+  }
+  const a = b.analisi;
+  const loading = inAnalisi.has(id);
+
+  const variante = (k: "piu_veloce" | "piu_articolata" | "piu_divertente", label: string) =>
+    a
+      ? `<article class="card var">
+          <h3>${label}</h3>
+          <p class="battuta">${esc(a[k].testo)}</p>
+          <p class="nota">${esc(a[k].spiegazione)}</p>
+          <button class="btn small" data-usa="${k}">Usa questa versione</button>
+        </article>`
+      : "";
+
+  shell(
+    "rep",
+    `
+    <header class="top row-between">
+      <a href="#/repertorio" class="back">‹ Repertorio</a>
+      <button id="pref" class="icon-btn" aria-label="Preferita">${b.preferita ? "★" : "☆"}</button>
+    </header>
+    <h2 class="titolo">${esc(a?.titolo ?? "Battuta senza titolo")}</h2>
+    <div class="chips">
+      ${a ? `<span class="chip">${esc(a.tipologia)}</span>` : ""}
+      <span class="chip">⏱ ${formatDurata(durataBattuta(b))}</span>
+      ${a ? `<span class="chip">Black humor ${meterBH(a.black_humor)}</span>` : ""}
+      ${badgeOriginalita(b)}
+    </div>
+
+    <article class="card">
+      <div class="row-between"><h3>Testo</h3><button id="modifica" class="btn ghost small">Modifica</button></div>
+      <p id="testoView" class="battuta big">${esc(b.testo)}</p>
+      <div id="testoEdit" class="hidden">
+        <textarea id="testoTa" rows="6">${esc(b.testo)}</textarea>
+        <div class="row"><button id="salvaTesto" class="btn primary small">Salva</button><button id="annulla" class="btn ghost small">Annulla</button></div>
+      </div>
+      ${a && a.correzioni.length ? `<details><summary>Correzioni (${a.correzioni.length})</summary><ul>${a.correzioni.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></details>` : ""}
+      ${b.trascrizione !== b.testo ? `<details><summary>Trascrizione originale</summary><p class="nota">${esc(b.trascrizione)}</p></details>` : ""}
+    </article>
+
+    ${
+      loading
+        ? `<div class="card loading"><div class="spinner"></div><p>Claude sta leggendo la battuta…</p></div>`
+        : a
+          ? ""
+          : `<button id="analizzaBtn" class="btn primary block">Correggi e analizza con Claude</button>`
+    }
+
+    ${
+      a
+        ? `
+      <h3 class="sezione">Suggerimenti</h3>
+      ${variante("piu_veloce", "⚡ Più veloce")}
+      ${variante("piu_articolata", "🧩 Più articolata")}
+      ${variante("piu_divertente", "😂 Più divertente")}
+
+      <h3 class="sezione">Valutazione</h3>
+      <article class="card">
+        <p><strong>Originalità:</strong> ${esc(a.originalita_motivazione)}</p>
+        ${a.battute_simili_note ? `<p class="nota"><strong>Ricorda:</strong> ${esc(a.battute_simili_note)}</p>` : ""}
+        <p><strong>Black humor ${a.black_humor}/5:</strong> ${esc(a.black_humor_motivazione)}</p>
+        <p><strong>Temi:</strong> ${a.tag.map(esc).join(", ")}</p>
+        ${b.durataRegistrazione ? `<p class="nota">Durata registrazione: ${formatDurata(b.durataRegistrazione)}</p>` : ""}
+        <p class="nota">L'originalità è un parere di Claude basato sulla sua conoscenza della comicità, senza ricerca online.</p>
+      </article>`
+        : ""
+    }
+
+    <div class="row wrap actions">
+      ${a && !loading ? `<button id="rianalizza" class="btn small">Rianalizza</button>` : ""}
+      <button id="esporta" class="btn small">Esporta .txt</button>
+      <button id="elimina" class="btn danger small">Elimina</button>
+    </div>`
+  );
+
+  const ricarica = () => viewDettaglio(id);
+
+  $("#pref").addEventListener("click", () => {
+    b.preferita = !b.preferita;
+    upsertBattuta(b);
+    ricarica();
+  });
+  $("#modifica").addEventListener("click", () => {
+    $("#testoView").classList.add("hidden");
+    $("#testoEdit").classList.remove("hidden");
+  });
+  $("#annulla").addEventListener("click", ricarica);
+  $("#salvaTesto").addEventListener("click", () => {
+    const v = ($("#testoTa") as HTMLTextAreaElement).value.trim();
+    if (!v) return;
+    b.testo = v;
+    if (b.analisi) b.analisi.durata_stimata_secondi = durataDaTesto(v);
+    upsertBattuta(b);
+    toast("Testo aggiornato");
+    ricarica();
+  });
+  app.querySelectorAll<HTMLButtonElement>("[data-usa]").forEach((el) =>
+    el.addEventListener("click", () => {
+      const k = el.dataset.usa as "piu_veloce" | "piu_articolata" | "piu_divertente";
+      if (!b.analisi) return;
+      b.testo = b.analisi[k].testo;
+      b.analisi.durata_stimata_secondi = durataDaTesto(b.testo);
+      upsertBattuta(b);
+      toast("Versione adottata. Premi Rianalizza per una nuova valutazione.");
+      ricarica();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    })
+  );
+  app.querySelector("#analizzaBtn")?.addEventListener("click", () => analizza(id));
+  app.querySelector("#rianalizza")?.addEventListener("click", () => analizza(id));
+  $("#esporta").addEventListener("click", () => esportaTesto(`${nomeFile(a?.titolo ?? "battuta")}.txt`, battutaComeTesto(b)));
+  $("#elimina").addEventListener("click", () => {
+    if (!confirm("Eliminare definitivamente questa battuta?")) return;
+    deleteBattuta(id);
+    location.hash = "#/repertorio";
+  });
+}
+
+// ---------- Repertorio ----------
+
+type Raggruppa = "tipologia" | "intensita" | "durata" | "nessuno";
+type Ordina = "recenti" | "durata" | "intensita" | "originalita";
+
+const filtri = {
+  cerca: "",
+  tipologia: "",
+  bh: "",
+  durata: "",
+  soloPreferite: false,
+  raggruppa: "tipologia" as Raggruppa,
+  ordina: "recenti" as Ordina,
+};
+
+function viewRepertorio() {
+  const tutte = getBattute();
+  shell(
+    "rep",
+    `
+    <header class="top"><h1>Repertorio</h1><p class="sub">${tutte.length} battute</p></header>
+    <section class="filtri">
+      <input id="cerca" type="search" placeholder="Cerca nel testo o nei temi" value="${esc(filtri.cerca)}" />
+      <div class="grid2">
+        <select id="tipologia"><option value="">Tutte le tipologie</option>${TIPOLOGIE.map((t) => `<option ${filtri.tipologia === t ? "selected" : ""}>${t}</option>`).join("")}<option value="__none" ${filtri.tipologia === "__none" ? "selected" : ""}>Da analizzare</option></select>
+        <select id="bh">
+          <option value="">Black humor: tutti</option>
+          <option value="0-1" ${filtri.bh === "0-1" ? "selected" : ""}>Leggero (0–1)</option>
+          <option value="2-3" ${filtri.bh === "2-3" ? "selected" : ""}>Medio (2–3)</option>
+          <option value="4-5" ${filtri.bh === "4-5" ? "selected" : ""}>Pesante (4–5)</option>
+        </select>
+        <select id="durata">
+          <option value="">Durata: tutte</option>
+          <option value="breve" ${filtri.durata === "breve" ? "selected" : ""}>Brevi (≤15s)</option>
+          <option value="media" ${filtri.durata === "media" ? "selected" : ""}>Medie (16–60s)</option>
+          <option value="lunga" ${filtri.durata === "lunga" ? "selected" : ""}>Lunghe (&gt;60s)</option>
+        </select>
+        <select id="raggruppa">
+          <option value="tipologia" ${filtri.raggruppa === "tipologia" ? "selected" : ""}>Raggruppa: tipologia</option>
+          <option value="intensita" ${filtri.raggruppa === "intensita" ? "selected" : ""}>Raggruppa: black humor</option>
+          <option value="durata" ${filtri.raggruppa === "durata" ? "selected" : ""}>Raggruppa: durata</option>
+          <option value="nessuno" ${filtri.raggruppa === "nessuno" ? "selected" : ""}>Nessun gruppo</option>
+        </select>
+        <select id="ordina">
+          <option value="recenti" ${filtri.ordina === "recenti" ? "selected" : ""}>Ordina: più recenti</option>
+          <option value="durata" ${filtri.ordina === "durata" ? "selected" : ""}>Ordina: più brevi</option>
+          <option value="intensita" ${filtri.ordina === "intensita" ? "selected" : ""}>Ordina: più nere</option>
+          <option value="originalita" ${filtri.ordina === "originalita" ? "selected" : ""}>Ordina: più originali</option>
+        </select>
+        <label class="check"><input id="pref" type="checkbox" ${filtri.soloPreferite ? "checked" : ""}/> Solo ★</label>
+      </div>
+    </section>
+    <div id="lista"></div>
+    <button id="esportaTutto" class="btn small block">Esporta le battute visibili (.txt)</button>`
+  );
+
+  const bind = (sel: string, key: keyof typeof filtri, ev = "change") =>
+    $(sel).addEventListener(ev, (e) => {
+      const el = e.target as HTMLInputElement;
+      (filtri as Record<string, unknown>)[key] = el.type === "checkbox" ? el.checked : el.value;
+      disegnaLista();
+    });
+  bind("#cerca", "cerca", "input");
+  bind("#tipologia", "tipologia");
+  bind("#bh", "bh");
+  bind("#durata", "durata");
+  bind("#raggruppa", "raggruppa");
+  bind("#ordina", "ordina");
+  bind("#pref", "soloPreferite");
+
+  let visibili: Battuta[] = [];
+
+  function disegnaLista() {
+    const q = filtri.cerca.trim().toLowerCase();
+    visibili = getBattute().filter((b) => {
+      const a = b.analisi;
+      if (filtri.soloPreferite && !b.preferita) return false;
+      if (filtri.tipologia === "__none" && a) return false;
+      if (filtri.tipologia && filtri.tipologia !== "__none" && a?.tipologia !== filtri.tipologia) return false;
+      if (filtri.bh) {
+        if (!a) return false;
+        const [lo, hi] = filtri.bh.split("-").map(Number);
+        if (a.black_humor < lo || a.black_humor > hi) return false;
+      }
+      if (filtri.durata && fasciaDurata(durataBattuta(b)) !== filtri.durata) return false;
+      if (q) {
+        const hay = [b.testo, a?.titolo, a?.tag.join(" "), a?.tipologia].join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const sorters: Record<Ordina, (x: Battuta, y: Battuta) => number> = {
+      recenti: (x, y) => y.creata - x.creata,
+      durata: (x, y) => durataBattuta(x) - durataBattuta(y),
+      intensita: (x, y) => (y.analisi?.black_humor ?? -1) - (x.analisi?.black_humor ?? -1),
+      originalita: (x, y) => (y.analisi?.originalita_punteggio ?? 0) - (x.analisi?.originalita_punteggio ?? 0),
+    };
+    visibili.sort(sorters[filtri.ordina]);
+
+    const gruppoDi = (b: Battuta): string => {
+      const a = b.analisi;
+      switch (filtri.raggruppa) {
+        case "tipologia":
+          return a?.tipologia ?? "da analizzare";
+        case "intensita":
+          return a ? `Black humor ${a.black_humor}/5` : "da analizzare";
+        case "durata":
+          return { breve: "Brevi (≤15s)", media: "Medie (16–60s)", lunga: "Lunghe (>60s)" }[fasciaDurata(durataBattuta(b))];
+        default:
+          return "";
+      }
+    };
+
+    const gruppi = new Map<string, Battuta[]>();
+    for (const b of visibili) {
+      const g = gruppoDi(b);
+      if (!gruppi.has(g)) gruppi.set(g, []);
+      gruppi.get(g)!.push(b);
+    }
+    const chiavi = [...gruppi.keys()].sort((x, y) => {
+      if (filtri.raggruppa === "tipologia") return TIPOLOGIE.indexOf(x as never) - TIPOLOGIE.indexOf(y as never);
+      return x.localeCompare(y, "it", { numeric: true });
+    });
+
+    const totale = visibili.reduce((s, b) => s + durataBattuta(b), 0);
+    const lista = $("#lista");
+    if (!visibili.length) {
+      lista.innerHTML = `<p class="vuoto">${getBattute().length ? "Nessuna battuta con questi filtri." : "Ancora nessuna battuta. Vai su Registra e premi il microfono."}</p>`;
+      return;
+    }
+    lista.innerHTML =
+      `<p class="totale">${visibili.length} battute · materiale per circa ${formatDurata(totale)}</p>` +
+      chiavi
+        .map((g) => {
+          const items = gruppi.get(g)!;
+          const dur = items.reduce((s, b) => s + durataBattuta(b), 0);
+          return `${g ? `<h3 class="gruppo">${esc(g)} <span>${items.length} · ${formatDurata(dur)}</span></h3>` : ""}
+            ${items
+              .map(
+                (b) => `<a class="item" href="#/battuta/${encodeURIComponent(b.id)}">
+                  <div class="item-top"><strong>${b.preferita ? "★ " : ""}${esc(b.analisi?.titolo ?? "Da analizzare")}</strong><span>${formatDurata(durataBattuta(b))}</span></div>
+                  <p>${esc(b.testo.length > 140 ? b.testo.slice(0, 140) + "…" : b.testo)}</p>
+                  <div class="chips small">${b.analisi ? meterBH(b.analisi.black_humor) : ""}${badgeOriginalita(b)}</div>
+                </a>`
+              )
+              .join("")}`;
+        })
+        .join("");
+  }
+
+  disegnaLista();
+
+  $("#esportaTutto").addEventListener("click", () => {
+    if (!visibili.length) return toast("Nessuna battuta da esportare.", true);
+    const sep = "\n\n==============================\n\n";
+    esportaTesto(`repertorio-${new Date().toISOString().slice(0, 10)}.txt`, visibili.map(battutaComeTesto).join(sep));
+  });
+}
+
+// ---------- Impostazioni ----------
+
+function viewImpostazioni() {
+  const imp = getImpostazioni();
+  shell(
+    "imp",
+    `
+    <header class="top"><h1>Impostazioni</h1></header>
+    <article class="card">
+      <label class="lbl" for="key">API key di Anthropic</label>
+      <input id="key" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(imp.apiKey)}" />
+      <p class="nota">Creala su console.anthropic.com → API Keys. Resta salvata solo su questo telefono e viene inviata solo ad Anthropic.</p>
+
+      <label class="lbl" for="modello">Modello</label>
+      <select id="modello">${MODELLI.map((m) => `<option value="${m.id}" ${imp.modello === m.id ? "selected" : ""}>${m.nome}</option>`).join("")}</select>
+
+      <label class="lbl" for="sforzo">Profondità di analisi</label>
+      <select id="sforzo">
+        <option value="low" ${imp.sforzo === "low" ? "selected" : ""}>Rapida</option>
+        <option value="medium" ${imp.sforzo === "medium" ? "selected" : ""}>Normale</option>
+        <option value="high" ${imp.sforzo === "high" ? "selected" : ""}>Approfondita (più lenta)</option>
+      </select>
+
+      <label class="lbl" for="stile">Il tuo stile comico (facoltativo)</label>
+      <textarea id="stile" rows="4" placeholder="Es. stand-up autobiografica, ritmo lento, molto cinico, uso il dialetto romano, pubblico 25–45 anni…">${esc(imp.stileComico)}</textarea>
+      <p class="nota">Claude lo usa per proporre riscritture che suonino come te.</p>
+
+      <button id="salvaImp" class="btn primary block">Salva</button>
+    </article>
+
+    <article class="card">
+      <h3>Backup</h3>
+      <p class="nota">Le battute sono salvate solo su questo dispositivo. Esporta un backup ogni tanto.</p>
+      <div class="row wrap">
+        <button id="backup" class="btn small">Esporta backup</button>
+        <label class="btn small">Importa backup<input id="importa" type="file" accept=".json,application/json" hidden /></label>
+      </div>
+    </article>`
+  );
+
+  $("#salvaImp").addEventListener("click", () => {
+    const nuove: Impostazioni = {
+      apiKey: ($("#key") as HTMLInputElement).value.trim(),
+      modello: ($("#modello") as HTMLSelectElement).value,
+      sforzo: ($("#sforzo") as HTMLSelectElement).value as Impostazioni["sforzo"],
+      stileComico: ($("#stile") as HTMLTextAreaElement).value,
+    };
+    saveImpostazioni(nuove);
+    toast("Impostazioni salvate");
+  });
+
+  $("#backup").addEventListener("click", async () => {
+    const file = new File([JSON.stringify(getBattute(), null, 2)], `battute-backup-${new Date().toISOString().slice(0, 10)}.json`, {
+      type: "application/json",
+    });
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+        return;
+      } catch (e) {
+        if ((e as Error).name === "AbortError") return;
+      }
+    }
+    const url = URL.createObjectURL(file);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = file.name;
+    a.click();
+  });
+
+  $("#importa").addEventListener("change", async (e) => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (!f) return;
+    try {
+      const dati = JSON.parse(await f.text()) as Battuta[];
+      if (!Array.isArray(dati) || dati.some((b) => typeof b.id !== "string" || typeof b.testo !== "string")) throw new Error();
+      const esistenti = getBattute();
+      const ids = new Set(esistenti.map((b) => b.id));
+      const nuove = dati.filter((b) => !ids.has(b.id));
+      saveBattute([...nuove, ...esistenti].sort((x, y) => y.creata - x.creata));
+      toast(`Importate ${nuove.length} battute`);
+    } catch {
+      toast("File di backup non valido.", true);
+    }
+  });
+}
+
+// ---------- boot ----------
+
+router();
+
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
