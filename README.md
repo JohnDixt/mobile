@@ -10,7 +10,8 @@ App per il telefono (web app installabile, PWA) per sviluppare uno spettacolo co
 - **Esiste già? (gratis)**: in ogni battuta trovi 3–4 ricerche già pronte (preparate da Claude durante l'analisi, senza costi in più) con i pulsanti Google, YouTube e Reddit. Guardi i risultati e segni tu: originale, simile o già esistente.
 - **Verifica automatica (facoltativa, a pagamento)**: Claude cerca da solo sul web (fino a 5 ricerche) e dà un verdetto con le battute trovate e le fonti. Si lancia a mano dalla battuta oppure in automatico dopo l'analisi (Impostazioni, spenta di default).
 - **Repertorio**: filtri (anche "Evita: religione" ecc. per adattare la scaletta al pubblico), raggruppamento per tipologia / black humor / scorrettezza / durata, minutaggio totale del materiale, esportazione in `.txt`, preferite.
-- **Backup**: le battute restano sul telefono; esporta/importa un file JSON dalle Impostazioni.
+- **Scalette**: crea una o più scalette (es. "Open mic Milano"), aggiungi le battute dal repertorio (con i filtri "Evita bersaglio" e scorrettezza massima) e riordinale trascinando la maniglia ⠿. Mostra l'orario di inizio di ogni battuta, la durata totale rispetto all'obiettivo in minuti, il black humor medio, la scorrettezza massima e i bersagli presenti. Esportabile in `.txt`.
+- **Backup**: battute e scalette restano sul telefono; esporta/importa un file JSON dalle Impostazioni.
 
 ## Come metterla sul telefono
 
@@ -37,4 +38,4 @@ npm run build    # build di produzione in dist/
 
 Il microfono e l'installazione funzionano solo su HTTPS (o `localhost`).
 
-Codice: `src/main.ts` (interfaccia), `src/claude.ts` (prompt e schema dell'analisi), `src/speech.ts` (dettatura), `src/store.ts` (salvataggio locale).
+Codice: `src/main.ts` (interfaccia), `src/claude.ts` (prompt e schema dell'analisi), `src/speech.ts` (dettatura), `src/store.ts` (salvataggio locale), `src/scaletta.ts` (scalette), `src/ui.ts` (elementi comuni).

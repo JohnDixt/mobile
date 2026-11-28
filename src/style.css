@@ -179,3 +179,42 @@ details.card.pagamento[open] summary { margin-bottom: 8px; }
 /* scorrettezza scale: amber dots, distinct from black humor's red */
 .meter.sc .dot.on { background: var(--accent-2); }
 .mini { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); margin-right: 4px; }
+
+/* tab bar with four tabs */
+.tabbar a { min-width: 0; flex: 1; }
+
+/* setlist */
+.lista-scalette { margin-top: 12px; }
+.riepilogo strong { font-size: 16px; }
+.riepilogo .sopra { color: #ff8a80; }
+.barra { height: 8px; border-radius: 4px; background: var(--surface-2); margin: 10px 0; overflow: hidden; }
+.barra div { height: 100%; background: var(--ok); border-radius: 4px; }
+.barra div.sopra { background: var(--accent); }
+.ordine { list-style: none; margin: 8px 0 0; padding: 0; }
+.riga {
+  display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 14px; padding: 10px 8px 10px 4px; margin-bottom: 8px;
+}
+.riga-corpo { flex: 1; min-width: 0; }
+.riga-corpo a { text-decoration: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.riga .chips { margin-top: 4px; }
+.maniglia {
+  touch-action: none; cursor: grab; color: var(--muted); font-size: 22px; line-height: 1;
+  padding: 10px 8px; user-select: none; -webkit-user-select: none;
+}
+.rimuovi { background: none; border: 0; color: var(--muted); font-size: 16px; padding: 10px 8px; }
+.riga-fantasma { opacity: 0.35; }
+.riga-presa, .sortable-fallback { border-color: var(--accent-2); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+.obiettivo { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
+.obiettivo input {
+  width: 64px; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface);
+  color: var(--text); font: inherit; font-size: 16px;
+}
+.picker {
+  position: fixed; inset: 0; z-index: 30; background: var(--bg); display: flex; flex-direction: column;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(12px + var(--safe-b));
+}
+.picker-testa { margin-bottom: 10px; }
+.picker-lista { flex: 1; overflow-y: auto; margin-top: 10px; -webkit-overflow-scrolling: touch; }
+.picker .riga { padding-left: 12px; }
+body.no-scroll { overflow: hidden; }

@@ -147,6 +147,53 @@ export function upsertBattuta(b: Battuta) {
 
 export function deleteBattuta(id: string) {
   saveBattute(getBattute().filter((b) => b.id !== id));
+  // Keep setlists consistent: a deleted joke leaves every scaletta.
+  saveScalette(getScalette().map((sc) => ({ ...sc, battute: sc.battute.filter((x) => x !== id) })));
+}
+
+// ---------- Scalette (setlists) ----------
+
+export interface Scaletta {
+  id: string;
+  nome: string;
+  creata: number;
+  aggiornata: number;
+  battute: string[]; // ordered joke ids
+  obiettivoMinuti?: number;
+}
+
+const K_SCALETTE = "battute.scalette.v1";
+
+export function getScalette(): Scaletta[] {
+  return read<Scaletta[]>(K_SCALETTE, []);
+}
+
+export function saveScalette(list: Scaletta[]) {
+  write(K_SCALETTE, list);
+}
+
+export function getScaletta(id: string): Scaletta | undefined {
+  return getScalette().find((s) => s.id === id);
+}
+
+export function upsertScaletta(sc: Scaletta) {
+  const list = getScalette();
+  const i = list.findIndex((x) => x.id === sc.id);
+  sc.aggiornata = Date.now();
+  if (i >= 0) list[i] = sc;
+  else list.unshift(sc);
+  saveScalette(list);
+}
+
+export function deleteScaletta(id: string) {
+  saveScalette(getScalette().filter((s) => s.id !== id));
+}
+
+export function nuovaScaletta(nome: string): Scaletta {
+  const now = Date.now();
+  const sc: Scaletta = { id: nuovoId(), nome, creata: now, aggiornata: now, battute: [] };
+  upsertScaletta(sc);
+  return sc;
 }
 
 const STOPWORDS = new Set(

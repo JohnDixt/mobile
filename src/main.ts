@@ -1,5 +1,6 @@
 import "./style.css";
 import { analizzaBattuta, ErroreClaude, MODELLI, modelloVerifica, verificaOnline } from "./claude";
+import { bindInScaletta, sezioneInScaletta, viewScaletta, viewScalette } from "./scaletta";
 import { avviaDettatura, speechSupported, type Dettatura } from "./speech";
 import {
   BERSAGLI,
@@ -15,154 +16,38 @@ import {
   formatDurata,
   getBattute,
   getImpostazioni,
+  getScalette,
+  type Scaletta,
+  saveScalette,
   nuovoId,
   saveBattute,
   saveImpostazioni,
   upsertBattuta,
 } from "./store";
 
-const app = document.querySelector<HTMLDivElement>("#app")!;
-
-// ---------- helpers ----------
-
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-}
-
-function $(sel: string): HTMLElement {
-  return app.querySelector<HTMLElement>(sel)!;
-}
-
-function toast(msg: string, err = false) {
-  const t = document.createElement("div");
-  t.className = "toast" + (err ? " toast-err" : "");
-  t.textContent = msg;
-  document.body.appendChild(t);
-  setTimeout(() => t.remove(), err ? 5000 : 2500);
-}
-
-const MIC_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
-const STOP_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>`;
-
-function meter(n: number, nome: string, cls = ""): string {
-  let s = "";
-  for (let i = 1; i <= 5; i++) s += `<span class="dot ${i <= n ? "on" : ""}"></span>`;
-  return `<span class="meter ${cls}" title="${nome} ${n}/5" aria-label="${nome} ${n} su 5">${s}</span>`;
-}
-
-const meterBH = (n: number) => meter(n, "Black humor");
-const meterSc = (n: number) => meter(n, "Scorrettezza", "sc");
-
-/** Compact meters for list rows, labelled so the two scales can't be confused. */
-function metriCompatti(b: Battuta): string {
-  const a = b.analisi;
-  if (!a) return "";
-  return `<span class="mini">nero ${meterBH(a.black_humor)}</span>${
-    a.scorrettezza !== undefined ? `<span class="mini">scorretto ${meterSc(a.scorrettezza)}</span>` : ""
-  }`;
-}
-
-function badgeOriginalita(b: Battuta): string {
-  const a = b.analisi;
-  if (!a) return "";
-  const cls = a.originalita_giudizio === "originale" ? "ok" : a.originalita_giudizio === "scontata" ? "bad" : "mid";
-  return `<span class="chip chip-${cls}">${esc(a.originalita_giudizio)} · ${a.originalita_punteggio}/10</span>`;
-}
-
-function clsVerdetto(v: VerdettoOnline) {
-  return v === "originale" ? "ok" : v === "già esistente" ? "bad" : "mid";
-}
-
-/** Online-check chip: the comedian's own verdict wins over Claude's paid one. */
-function badgeOnline(b: Battuta): string {
-  const m = b.verificaManuale;
-  if (m) return `<span class="chip chip-${clsVerdetto(m.verdetto)}">🔎 ${esc(m.verdetto)}</span>`;
-  const v = b.verificaOnline;
-  if (!v) return "";
-  return `<span class="chip chip-${clsVerdetto(v.verdetto)}">🌐 ${esc(v.verdetto)}</span>`;
-}
-
-const MOTORI = [
-  { nome: "Google", url: (q: string) => `https://www.google.com/search?q=${encodeURIComponent(q)}` },
-  { nome: "YouTube", url: (q: string) => `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}` },
-  { nome: "Reddit", url: (q: string) => `https://www.reddit.com/search/?q=${encodeURIComponent(q)}` },
-];
-
-function linkEsterno(url: string, testo: string): string {
-  return url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer nofollow">${esc(testo)}</a>` : esc(testo);
-}
-
-async function esportaTesto(nome: string, contenuto: string) {
-  const file = new File([contenuto], nome, { type: "text/plain" });
-  if (navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: nome });
-      return;
-    } catch (e) {
-      if ((e as Error).name === "AbortError") return;
-    }
-  }
-  const url = URL.createObjectURL(file);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = nome;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function battutaComeTesto(b: Battuta): string {
-  const a = b.analisi;
-  const righe = [a?.titolo ?? "Battuta", "", b.testo, ""];
-  if (a) {
-    righe.push(
-      `Tipologia: ${a.tipologia}`,
-      `Temi: ${a.tag.join(", ")}`,
-      `Black humor: ${a.black_humor}/5`,
-      ...(a.scorrettezza !== undefined
-        ? [`Scorrettezza: ${a.scorrettezza}/5${a.scorrettezza_bersagli?.length ? ` (${a.scorrettezza_bersagli.join(", ")})` : ""}`]
-        : []),
-      `Durata stimata: ${formatDurata(a.durata_stimata_secondi)}`,
-      `Originalità: ${a.originalita_giudizio} (${a.originalita_punteggio}/10) – ${a.originalita_motivazione}`,
-      "",
-      "— Più veloce —",
-      a.piu_veloce.testo,
-      "",
-      "— Più articolata —",
-      a.piu_articolata.testo,
-      "",
-      "— Più divertente —",
-      a.piu_divertente.testo,
-      ""
-    );
-  }
-  if (b.verificaManuale) righe.push(`Verifica online (tua): ${b.verificaManuale.verdetto}`, "");
-  const v = b.verificaOnline;
-  if (v) {
-    righe.push(`Verifica online: ${v.verdetto} (${v.punteggio}/10) – ${v.sintesi}`);
-    for (const s of v.simili) righe.push(`  • ${s.descrizione}${s.url ? ` – ${s.url}` : ""}`);
-    righe.push("");
-  }
-  righe.push(`Trascrizione originale: ${b.trascrizione}`);
-  return righe.join("\n");
-}
-
-function nomeFile(s: string) {
-  return (s || "battuta").toLowerCase().replace(/[^a-z0-9àèéìòù]+/gi, "-").replace(/^-|-$/g, "").slice(0, 40) || "battuta";
-}
-
-// ---------- layout / router ----------
+import {
+  app,
+  $,
+  esc,
+  toast,
+  MIC_SVG,
+  STOP_SVG,
+  meter,
+  meterBH,
+  meterSc,
+  metriCompatti,
+  badgeOriginalita,
+  clsVerdetto,
+  badgeOnline,
+  MOTORI,
+  linkEsterno,
+  esportaTesto,
+  battutaComeTesto,
+  nomeFile,
+  shell,
+} from "./ui";
 
 let dettaturaAttiva: Dettatura | null = null;
-
-function shell(attivo: string, contenuto: string) {
-  app.innerHTML = `
-    <main class="view">${contenuto}</main>
-    <nav class="tabbar">
-      <a href="#/" class="${attivo === "rec" ? "on" : ""}">${MIC_SVG}<span>Registra</span></a>
-      <a href="#/repertorio" class="${attivo === "rep" ? "on" : ""}"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg><span>Repertorio</span></a>
-      <a href="#/impostazioni" class="${attivo === "imp" ? "on" : ""}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Impostazioni</span></a>
-    </nav>`;
-}
 
 function router() {
   if (dettaturaAttiva) {
@@ -172,6 +57,8 @@ function router() {
   const h = location.hash.replace(/^#/, "") || "/";
   if (h.startsWith("/battuta/")) return viewDettaglio(decodeURIComponent(h.slice(9)));
   if (h === "/repertorio") return viewRepertorio();
+  if (h === "/scalette") return viewScalette();
+  if (h.startsWith("/scaletta/")) return viewScaletta(decodeURIComponent(h.slice(10)));
   if (h === "/impostazioni") return viewImpostazioni();
   return viewRegistra();
 }
@@ -478,6 +365,7 @@ function viewDettaglio(id: string) {
         : ""
     }
 
+    ${sezioneInScaletta(b)}
     ${sezioneRicercaGratis(b)}
     ${a || b.verificaOnline ? sezioneVerifica(b) : ""}
 
@@ -524,6 +412,7 @@ function viewDettaglio(id: string) {
   app.querySelector("#analizzaBtn")?.addEventListener("click", () => analizza(id));
   app.querySelector("#rianalizza")?.addEventListener("click", () => analizza(id));
   app.querySelector("#verificaBtn")?.addEventListener("click", () => verifica(id));
+  bindInScaletta(b, ricarica);
   app.querySelectorAll<HTMLButtonElement>("[data-verdetto]").forEach((el) =>
     el.addEventListener("click", () => {
       const v = el.dataset.verdetto as VerdettoOnline;
@@ -762,7 +651,7 @@ function viewImpostazioni() {
 
     <article class="card">
       <h3>Backup</h3>
-      <p class="nota">Le battute sono salvate solo su questo dispositivo. Esporta un backup ogni tanto.</p>
+      <p class="nota">Battute e scalette sono salvate solo su questo dispositivo. Esporta un backup ogni tanto.</p>
       <div class="row wrap">
         <button id="backup" class="btn small">Esporta backup</button>
         <label class="btn small">Importa backup<input id="importa" type="file" accept=".json,application/json" hidden /></label>
@@ -783,7 +672,7 @@ function viewImpostazioni() {
   });
 
   $("#backup").addEventListener("click", async () => {
-    const file = new File([JSON.stringify(getBattute(), null, 2)], `battute-backup-${new Date().toISOString().slice(0, 10)}.json`, {
+    const file = new File([JSON.stringify({ versione: 2, battute: getBattute(), scalette: getScalette() }, null, 2)], `battute-backup-${new Date().toISOString().slice(0, 10)}.json`, {
       type: "application/json",
     });
     if (navigator.canShare?.({ files: [file] })) {
@@ -805,13 +694,21 @@ function viewImpostazioni() {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (!f) return;
     try {
-      const dati = JSON.parse(await f.text()) as Battuta[];
+      const json = JSON.parse(await f.text()) as Battuta[] | { battute: Battuta[]; scalette?: Scaletta[] };
+      // Older backups are a bare array of jokes.
+      const dati = Array.isArray(json) ? json : json.battute;
+      const scaletteImp = Array.isArray(json) ? [] : (json.scalette ?? []);
       if (!Array.isArray(dati) || dati.some((b) => typeof b.id !== "string" || typeof b.testo !== "string")) throw new Error();
+      if (!Array.isArray(scaletteImp) || scaletteImp.some((x) => typeof x.id !== "string" || !Array.isArray(x.battute))) throw new Error();
       const esistenti = getBattute();
       const ids = new Set(esistenti.map((b) => b.id));
       const nuove = dati.filter((b) => !ids.has(b.id));
       saveBattute([...nuove, ...esistenti].sort((x, y) => y.creata - x.creata));
-      toast(`Importate ${nuove.length} battute`);
+      const scEsistenti = getScalette();
+      const scIds = new Set(scEsistenti.map((x) => x.id));
+      const scNuove = scaletteImp.filter((x) => !scIds.has(x.id));
+      saveScalette([...scNuove, ...scEsistenti]);
+      toast(`Importate ${nuove.length} battute${scNuove.length ? ` e ${scNuove.length} scalette` : ""}`);
     } catch {
       toast("File di backup non valido.", true);
     }
