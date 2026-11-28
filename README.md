@@ -3,6 +3,7 @@
 App per il telefono (web app installabile, PWA) per sviluppare uno spettacolo comico.
 
 - **Pulsante REC con microfono**: detti la battuta, il telefono la trascrive in italiano.
+- **Importa da file**: carica un file .txt, .doc, .docx o .pdf (letto sul telefono). L'app divide il testo in battute, gratis (righe vuote, separatori `---`, elenchi numerati, titoli) oppure con Claude, che riconosce dove inizia e finisce ogni pezzo senza riscriverlo. Prima di salvare puoi deselezionare, correggere, dare un titolo o unire le battute; quelle già nel repertorio vengono riconosciute. Le importate si analizzano poi una per una o tutte insieme ("Analizza le N battute da analizzare" nel Repertorio), come quelle dettate.
 - **Correzione**: Claude sistema ortografia, punteggiatura e parole fraintese senza toccare il tuo stile.
 - **Suggerimenti**: tre riscritture – *più veloce*, *più articolata*, *più divertente* – con il perché. Puoi adottarne una con un tocco.
 - **Catalogo**: tipologia (osservazionale, one-liner, black humor, satira…), intensità di black humor 0–5, scorrettezza 0–5 con i bersagli (religione, politica, genere, linguaggio esplicito…), durata stimata sul palco, temi.
@@ -54,4 +55,4 @@ npm run build    # build di produzione in dist/
 
 Il microfono e l'installazione funzionano solo su HTTPS (o `localhost`).
 
-Codice: `src/main.ts` (interfaccia), `src/claude.ts` (prompt e schema dell'analisi), `src/speech.ts` (dettatura), `src/store.ts` (salvataggio locale), `src/scaletta.ts` (scalette), `src/palco.ts` (modalità palco), `src/sync.ts` (sincronizzazione), `src/ui.ts` (elementi comuni).
+Codice: `src/main.ts` (interfaccia), `src/claude.ts` (prompt e schema dell'analisi), `src/speech.ts` (dettatura), `src/store.ts` (salvataggio locale), `src/scaletta.ts` (scalette), `src/palco.ts` (modalità palco), `src/sync.ts` (sincronizzazione), `src/importa.ts` e `src/documenti.ts` (importazione da file), `src/ui.ts` (elementi comuni).

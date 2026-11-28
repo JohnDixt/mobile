@@ -161,7 +161,7 @@ function disegna(sc: Scaletta) {
             <span class="maniglia" aria-label="Trascina per spostare">⠿</span>
             <div class="riga-corpo">
               <div class="item-top">
-                <a href="#/battuta/${encodeURIComponent(b.id)}"><strong>${i + 1}. ${esc(b.analisi?.titolo ?? b.testo.slice(0, 40))}</strong></a>
+                <a href="#/battuta/${encodeURIComponent(b.id)}"><strong>${i + 1}. ${esc((b.analisi?.titolo ?? b.titolo) ?? b.testo.slice(0, 40))}</strong></a>
                 <span>${orologio(inizio)} · ${formatDurata(durataBattuta(b))}</span>
               </div>
               <div class="chips small">${b.analisi ? `<span class="chip">${esc(b.analisi.tipologia)}</span>` : ""}${metriCompatti(b)}</div>
@@ -224,7 +224,7 @@ function apriPicker(sc: Scaletta) {
           .map(
             (b) => `<div class="riga">
               <div class="riga-corpo">
-                <div class="item-top"><strong>${esc(b.analisi?.titolo ?? b.testo.slice(0, 40))}</strong><span>${formatDurata(durataBattuta(b))}</span></div>
+                <div class="item-top"><strong>${esc((b.analisi?.titolo ?? b.titolo) ?? b.testo.slice(0, 40))}</strong><span>${formatDurata(durataBattuta(b))}</span></div>
                 <div class="chips small">${b.analisi ? `<span class="chip">${esc(b.analisi.tipologia)}</span>` : ""}${metriCompatti(b)}</div>
               </div>
               <button class="btn small primary" data-add="${esc(b.id)}">+</button>
@@ -289,7 +289,7 @@ function scalettaComeTesto(sc: Scaletta): string {
   const righe = [sc.nome, `${bs.length} battute · ${formatDurata(tot)}${sc.obiettivoMinuti ? ` (obiettivo ${sc.obiettivoMinuti} min)` : ""}`, ""];
   let t = 0;
   bs.forEach((b, i) => {
-    righe.push(`${i + 1}. [${orologio(t)}] ${b.analisi?.titolo ?? "Battuta"} (${formatDurata(durataBattuta(b))})`, b.testo, "");
+    righe.push(`${i + 1}. [${orologio(t)}] ${(b.analisi?.titolo ?? b.titolo) ?? "Battuta"} (${formatDurata(durataBattuta(b))})`, b.testo, "");
     t += durataBattuta(b);
   });
   return righe.join("\n");

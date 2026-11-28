@@ -138,12 +138,12 @@ export function viewPalco(id: string) {
   const disegnaScena = () => {
     const b = bs[st!.indice];
     const dopo = bs[st!.indice + 1];
-    const titolo = b.analisi?.titolo ?? `Battuta ${st!.indice + 1}`;
+    const titolo = (b.analisi?.titolo ?? b.titolo) ?? `Battuta ${st!.indice + 1}`;
     $("#scena").innerHTML = `
       <div class="scena-num">${st!.indice + 1} / ${bs.length} · ${mmssSec(durataBattuta(b))}</div>
       <h1 class="scena-titolo">${esc(titolo)}</h1>
       ${pref.soloTitoli ? "" : `<p class="scena-testo">${esc(b.testo)}</p>`}
-      <div class="scena-dopo">${dopo ? `Dopo: <strong>${esc(dopo.analisi?.titolo ?? dopo.testo.slice(0, 40))}</strong>` : "Ultima battuta: chiudi forte!"}</div>`;
+      <div class="scena-dopo">${dopo ? `Dopo: <strong>${esc((dopo.analisi?.titolo ?? dopo.titolo) ?? dopo.testo.slice(0, 40))}</strong>` : "Ultima battuta: chiudi forte!"}</div>`;
     ($("#prec") as HTMLButtonElement).disabled = st!.indice === 0;
     ($("#succ") as HTMLButtonElement).textContent = dopo ? "Avanti ›" : "Fine ✓";
     $("#scena").scrollTop = 0;
@@ -262,7 +262,7 @@ export function viewPalco(id: string) {
     el.innerHTML = bs
       .map((b, i) => {
         const r = `<button class="palco-voce ${i === st!.indice ? "corrente" : ""}" data-vai="${i}">
-          <span>${i + 1}. ${esc(b.analisi?.titolo ?? b.testo.slice(0, 40))}</span><span>${mmss(t0)}</span></button>`;
+          <span>${i + 1}. ${esc((b.analisi?.titolo ?? b.titolo) ?? b.testo.slice(0, 40))}</span><span>${mmss(t0)}</span></button>`;
         t0 += durataBattuta(b) * 1000;
         return r;
       })

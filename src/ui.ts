@@ -96,7 +96,7 @@ export async function esportaTesto(nome: string, contenuto: string) {
 
 export function battutaComeTesto(b: Battuta): string {
   const a = b.analisi;
-  const righe = [a?.titolo ?? "Battuta", "", b.testo, ""];
+  const righe = [a?.titolo ?? b.titolo ?? "Battuta", "", b.testo, ""];
   if (a) {
     righe.push(
       `Tipologia: ${a.tipologia}`,

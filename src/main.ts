@@ -1,5 +1,6 @@
 import "./style.css";
 import { analizzaBattuta, ErroreClaude, MODELLI, modelloVerifica, verificaOnline } from "./claude";
+import { viewImporta } from "./importa";
 import { chiudiPalco, viewPalco } from "./palco";
 import { bindInScaletta, sezioneInScaletta, viewScaletta, viewScalette } from "./scaletta";
 import { EVENTO_DATI, EVENTO_STATO, accedi, avviaSync, caricaTutto, esci, infoSync, recuperaPassword, registrati, syncConfigurata } from "./sync";
@@ -61,6 +62,7 @@ function router() {
   if (h.startsWith("/palco/")) return viewPalco(decodeURIComponent(h.slice(7)));
   if (h.startsWith("/battuta/")) return viewDettaglio(decodeURIComponent(h.slice(9)));
   if (h === "/repertorio") return viewRepertorio();
+  if (h === "/importa") return viewImporta(dopoImport);
   if (h === "/scalette") return viewScalette();
   if (h.startsWith("/scaletta/")) return viewScaletta(decodeURIComponent(h.slice(10)));
   if (h === "/impostazioni") return viewImpostazioni();
@@ -97,7 +99,8 @@ function viewRegistra() {
         <button id="salva" class="btn">Salva così</button>
       </div>
       <button id="scarta" class="btn ghost small">Scarta</button>
-    </section>`
+    </section>
+    <a href="#/importa" class="btn block importa-link">📄 Importa battute da file (txt, doc, docx, pdf)</a>`
   );
 
   const ta = $("#testo") as HTMLTextAreaElement;
@@ -188,9 +191,9 @@ function viewRegistra() {
 
 const inAnalisi = new Set<string>();
 
-async function analizza(id: string) {
+async function analizza(id: string, silenzioso = false): Promise<string | null> {
   const b = getBattute().find((x) => x.id === id);
-  if (!b || inAnalisi.has(id)) return;
+  if (!b || inAnalisi.has(id)) return null;
   inAnalisi.add(id);
   if (location.hash === `#/battuta/${id}`) viewDettaglio(id);
   try {
@@ -201,14 +204,80 @@ async function analizza(id: string) {
       cur.testo = a.testo_corretto;
       upsertBattuta(cur);
     }
-    toast("Analisi pronta");
+    if (!silenzioso) toast("Analisi pronta");
     if (getImpostazioni().verificaAutomatica) void verifica(id);
+    return null;
   } catch (e) {
-    toast(e instanceof ErroreClaude ? e.message : `Errore: ${(e as Error).message}`, true);
+    const msg = e instanceof ErroreClaude ? e.message : `Errore: ${(e as Error).message}`;
+    if (!silenzioso) toast(msg, true);
+    return msg;
   } finally {
     inAnalisi.delete(id);
     if (location.hash === `#/battuta/${id}`) viewDettaglio(id);
   }
+}
+
+// ---------- batch analysis (imported jokes, or all unanalysed ones) ----------
+
+let blocco: { totale: number; fatte: number; errori: number; fermato: boolean } | null = null;
+
+function barraBlocco() {
+  let el = document.getElementById("barraBlocco");
+  if (!blocco) {
+    el?.remove();
+    return;
+  }
+  if (!el) {
+    // Outside #app so it survives navigation between screens.
+    el = document.createElement("div");
+    el.id = "barraBlocco";
+    el.className = "barra-blocco";
+    document.body.appendChild(el);
+  }
+  const { totale, fatte, errori, fermato } = blocco;
+  el.innerHTML = `<div class="barra-blocco-testo">${fermato ? "Fermo dopo la battuta in corso…" : `Analisi ${Math.min(fatte + 1, totale)} di ${totale}`}${errori ? ` · ${errori} errori` : ""}</div>
+    <div class="barra"><div style="width:${Math.round((fatte / totale) * 100)}%"></div></div>
+    ${fermato ? "" : `<button class="btn small" id="fermaBlocco">Ferma</button>`}`;
+  el.querySelector("#fermaBlocco")?.addEventListener("click", () => {
+    if (blocco) blocco.fermato = true;
+    barraBlocco();
+  });
+}
+
+async function analizzaInBlocco(ids: string[]) {
+  if (blocco) return toast("C'è già un'analisi in corso.", true);
+  if (!getImpostazioni().apiKey) return toast("Inserisci la API key nelle Impostazioni.", true);
+  blocco = { totale: ids.length, fatte: 0, errori: 0, fermato: false };
+  barraBlocco();
+  let ultimoErrore = "";
+  for (const id of ids) {
+    if (blocco.fermato) break;
+    const err = await analizza(id, true);
+    blocco.fatte++;
+    if (err) {
+      blocco.errori++;
+      ultimoErrore = err;
+      // Key, credit or connection problems would fail every remaining joke: stop here.
+      if (/API key|credito|connessione|accesso/i.test(err)) break;
+    }
+    barraBlocco();
+  }
+  const { fatte, errori, totale } = blocco;
+  blocco = null;
+  barraBlocco();
+  // The list was filtered on "to analyse" after an import: show everything again.
+  if (filtri.tipologia === "__none") filtri.tipologia = "";
+  toast(
+    errori ? `Analizzate ${fatte - errori} di ${totale}. Ultimo errore: ${ultimoErrore}` : `Analizzate ${fatte} battute`,
+    !!errori
+  );
+  if (location.hash === "#/repertorio") viewRepertorio();
+}
+
+function dopoImport(ids: string[], analizza: boolean) {
+  filtri.tipologia = "__none";
+  location.hash = "#/repertorio";
+  if (analizza) void analizzaInBlocco(ids);
 }
 
 const inVerifica = new Set<string>();
@@ -318,7 +387,7 @@ function viewDettaglio(id: string) {
       <a href="#/repertorio" class="back">‹ Repertorio</a>
       <button id="pref" class="icon-btn" aria-label="Preferita">${b.preferita ? "★" : "☆"}</button>
     </header>
-    <h2 class="titolo">${esc(a?.titolo ?? "Battuta senza titolo")}</h2>
+    <h2 class="titolo">${esc(a?.titolo ?? b.titolo ?? "Battuta senza titolo")}</h2>
     <div class="chips">
       ${a ? `<span class="chip">${esc(a.tipologia)}</span>` : ""}
       <span class="chip">⏱ ${formatDurata(durataBattuta(b))}</span>
@@ -336,7 +405,8 @@ function viewDettaglio(id: string) {
         <div class="row"><button id="salvaTesto" class="btn primary small">Salva</button><button id="annulla" class="btn ghost small">Annulla</button></div>
       </div>
       ${a && a.correzioni.length ? `<details><summary>Correzioni (${a.correzioni.length})</summary><ul>${a.correzioni.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></details>` : ""}
-      ${b.trascrizione !== b.testo ? `<details><summary>Trascrizione originale</summary><p class="nota">${esc(b.trascrizione)}</p></details>` : ""}
+      ${b.trascrizione !== b.testo ? `<details><summary>${b.fonte ? "Testo originale" : "Trascrizione originale"}</summary><p class="nota">${esc(b.trascrizione)}</p></details>` : ""}
+      ${b.fonte ? `<p class="nota">📄 Importata da ${esc(b.fonte)}</p>` : ""}
     </article>
 
     ${
@@ -430,7 +500,7 @@ function viewDettaglio(id: string) {
       ricarica();
     })
   );
-  $("#esporta").addEventListener("click", () => esportaTesto(`${nomeFile(a?.titolo ?? "battuta")}.txt`, battutaComeTesto(b)));
+  $("#esporta").addEventListener("click", () => esportaTesto(`${nomeFile(a?.titolo ?? b.titolo ?? "battuta")}.txt`, battutaComeTesto(b)));
   $("#elimina").addEventListener("click", () => {
     if (!confirm("Eliminare definitivamente questa battuta?")) return;
     deleteBattuta(id);
@@ -504,6 +574,12 @@ function viewRepertorio() {
         <label class="check"><input id="pref" type="checkbox" ${filtri.soloPreferite ? "checked" : ""}/> Solo ★</label>
       </div>
     </section>
+    ${(() => {
+      const n = tutte.filter((b) => !b.analisi).length;
+      return n && getImpostazioni().apiKey
+        ? `<button id="analizzaTutte" class="btn primary block" ${blocco ? "disabled" : ""}>✨ ${n === 1 ? "Analizza la battuta da analizzare" : `Analizza le ${n} battute da analizzare`}</button>`
+        : "";
+    })()}
     <div id="lista"></div>
     <button id="esportaTutto" class="btn small block">Esporta le battute visibili (.txt)</button>`
   );
@@ -605,7 +681,7 @@ function viewRepertorio() {
             ${items
               .map(
                 (b) => `<a class="item" href="#/battuta/${encodeURIComponent(b.id)}">
-                  <div class="item-top"><strong>${b.preferita ? "★ " : ""}${esc(b.analisi?.titolo ?? "Da analizzare")}</strong><span>${formatDurata(durataBattuta(b))}</span></div>
+                  <div class="item-top"><strong>${b.preferita ? "★ " : ""}${esc((b.analisi?.titolo ?? b.titolo) ?? "Da analizzare")}</strong><span>${formatDurata(durataBattuta(b))}</span></div>
                   <p>${esc(b.testo.length > 140 ? b.testo.slice(0, 140) + "…" : b.testo)}</p>
                   <div class="chips small">${metriCompatti(b)}${badgeOriginalita(b)}${badgeOnline(b)}</div>
                 </a>`
@@ -616,6 +692,12 @@ function viewRepertorio() {
   }
 
   disegnaLista();
+
+  app.querySelector("#analizzaTutte")?.addEventListener("click", () => {
+    const ids = getBattute().filter((b) => !b.analisi).map((b) => b.id);
+    if (!confirm(`Analizzare ${ids.length} battute con Claude, una dopo l'altra? Ogni analisi ha il suo costo (pochi centesimi l'una).`)) return;
+    void analizzaInBlocco(ids);
+  });
 
   $("#esportaTutto").addEventListener("click", () => {
     if (!visibili.length) return toast("Nessuna battuta da esportare.", true);

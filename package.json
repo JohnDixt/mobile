@@ -10,7 +10,10 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.8.0",
+    "cfb": "1.2.2",
     "firebase": "13.3.0",
+    "mammoth": "1.13.0",
+    "pdfjs-dist": "6.5.438",
     "sortablejs": "1.15.7"
   },
   "devDependencies": {

@@ -301,3 +301,111 @@ export function interpretaVerifica(t: string): Pick<VerificaOnline, "verdetto" |
 function clamp(n: number, min: number, max: number) {
   return Math.min(max, Math.max(min, Number.isFinite(n) ? n : min));
 }
+
+// ---------- Splitting an imported document into jokes ----------
+
+const SCHEMA_DIVISIONE = {
+  type: "object",
+  properties: {
+    battute: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          titolo: { type: "string", description: "Titolo breve (max 5 parole). Se il documento ne dà uno, usa quello." },
+          testo: {
+            type: "string",
+            description: "Il testo della battuta copiato ESATTAMENTE dal documento, parola per parola, a capo compresi. Non correggere, non riscrivere, non riassumere.",
+          },
+        },
+        required: ["titolo", "testo"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["battute"],
+  additionalProperties: false,
+};
+
+const SYSTEM_DIVISIONE = `Sei l'assistente di un comico. Ricevi il testo di un suo documento (appunti, copione, raccolta di battute) e lo dividi in battute o pezzi autonomi.
+
+Regole:
+- Una battuta è un'unità che si può spostare da sola in scaletta: una one-liner, oppure un pezzo con setup, punchline e tag. Non spezzare un pezzo a metà; non unire pezzi diversi solo perché parlano dello stesso tema.
+- Copia il testo ESATTAMENTE com'è: niente correzioni, niente riscritture, niente tagli dentro la battuta. È il comico a decidere poi.
+- Togli solo ciò che non fa parte della battuta: numerazioni, titoli del documento, intestazioni di sezione, date, separatori. Se un titolo si riferisce chiaramente a una battuta, usalo come suo titolo.
+- Ignora parti che non sono materiale comico (indici, note tecniche, contatti).
+- Mantieni l'ordine del documento.`;
+
+/** Max characters sent per request; longer documents are split at paragraph boundaries. */
+const BLOCCO_MAX = 40_000;
+
+export function blocchiTesto(testo: string, max = BLOCCO_MAX): string[] {
+  const paragrafi = testo.split(/\n\s*\n/);
+  const out: string[] = [];
+  let cur = "";
+  for (const p of paragrafi) {
+    if (cur && cur.length + p.length + 2 > max) {
+      out.push(cur);
+      cur = "";
+    }
+    // A single paragraph longer than a block (rare) is hard-cut.
+    if (p.length > max) {
+      for (let i = 0; i < p.length; i += max) out.push(p.slice(i, i + max));
+      continue;
+    }
+    cur = cur ? `${cur}\n\n${p}` : p;
+  }
+  if (cur.trim()) out.push(cur);
+  return out;
+}
+
+export interface BattutaEstratta {
+  titolo: string;
+  testo: string;
+}
+
+export async function dividiConClaude(
+  testo: string,
+  imp: Impostazioni,
+  progresso?: (fatto: number, totale: number) => void
+): Promise<BattutaEstratta[]> {
+  const client = nuovoClient(imp);
+  const blocchi = blocchiTesto(testo);
+  const risultato: BattutaEstratta[] = [];
+
+  for (let i = 0; i < blocchi.length; i++) {
+    progresso?.(i, blocchi.length);
+    let msg;
+    try {
+      // Output is about as long as the input: stream so long documents don't hit request timeouts.
+      msg = await client.beta.messages
+        .stream({
+          model: imp.modello,
+          max_tokens: 64000,
+          system: SYSTEM_DIVISIONE,
+          messages: [
+            {
+              role: "user",
+              content: `${blocchi.length > 1 ? `Parte ${i + 1} di ${blocchi.length} del documento.\n\n` : ""}Documento:\n"""\n${blocchi[i]}\n"""`,
+            },
+          ],
+          output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA_DIVISIONE } },
+          ...opzioniFallback(imp.modello),
+        })
+        .finalMessage();
+    } catch (e) {
+      traduciErrore(e);
+    }
+    if (msg.stop_reason === "refusal") throw new ErroreClaude("Claude ha rifiutato di dividere questo documento. Prova la divisione senza Claude.");
+    if (msg.stop_reason === "max_tokens") throw new ErroreClaude("Documento troppo lungo per una sola richiesta. Prova la divisione senza Claude.");
+    const json = msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+    try {
+      const parsed = JSON.parse(json) as { battute: BattutaEstratta[] };
+      risultato.push(...parsed.battute.filter((b) => b.testo.trim()));
+    } catch {
+      throw new ErroreClaude("Risposta non valida da Claude. Riprova o usa la divisione senza Claude.");
+    }
+  }
+  progresso?.(blocchi.length, blocchi.length);
+  return risultato;
+}

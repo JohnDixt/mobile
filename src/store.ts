@@ -78,6 +78,8 @@ export interface Battuta {
   trascrizione: string; // raw speech-to-text
   testo: string; // current working text (corrected or chosen variant)
   durataRegistrazione?: number; // seconds actually spoken while recording
+  titolo?: string; // title given before analysis (e.g. from an imported document)
+  fonte?: string; // file the joke was imported from
   analisi?: Analisi;
   verificaOnline?: VerificaOnline; // paid: Claude searched the web
   verificaManuale?: VerificaManuale; // free: the comedian searched and judged

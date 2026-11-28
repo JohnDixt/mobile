@@ -99,6 +99,7 @@ textarea:focus, input:focus, select:focus { outline: 2px solid var(--accent-2); 
 .btn.small { padding: 8px 12px; font-size: 14px; }
 .btn.block { width: 100%; margin-top: 12px; }
 .btn:active { opacity: 0.8; }
+.btn:disabled { opacity: 0.45; cursor: default; }
 
 /* cards */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin: 12px 0; }
@@ -273,3 +274,23 @@ body.palco-on { overflow: hidden; background: #000; }
 /* brand header */
 .top.brand { display: flex; align-items: center; gap: 12px; }
 .logo { width: 52px; height: 52px; border-radius: 12px; }
+
+/* import from file */
+.importa-link { margin-top: 20px; text-decoration: none; }
+.import-riepilogo { margin: 16px 0 4px; }
+.voce .voce-titolo { margin: 8px 0; font-weight: 600; }
+.voce textarea { font-size: 15px; }
+.voce.spenta { opacity: 0.45; }
+.import-piede {
+  position: sticky; bottom: calc(64px + var(--safe-b)); background: var(--bg); padding: 6px 0 2px;
+  border-top: 1px solid var(--line); margin-top: 8px;
+}
+.barra-blocco {
+  position: fixed; left: 12px; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 8px); z-index: 25;
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px;
+  display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.barra-blocco .barra { grid-column: 1; margin: 0; }
+.barra-blocco .btn { grid-row: 1 / span 2; grid-column: 2; }
+.barra-blocco-testo { font-size: 14px; }
