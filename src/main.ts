@@ -125,9 +125,13 @@ function viewRegistra() {
       tick = window.setInterval(() => (timer.textContent = formatDurata(Math.round((Date.now() - t0) / 1000))), 500);
 
       dettaturaAttiva = avviaDettatura({
-        onText(fin, prov) {
-          ta.value = [prima, fin].filter(Boolean).join(" ");
-          live.textContent = prov;
+        onText(testo) {
+          ta.value = [prima, testo].filter(Boolean).join(" ");
+          live.textContent = "";
+          ta.scrollTop = ta.scrollHeight;
+        },
+        onRiavvio() {
+          live.textContent = "Pausa: continuo ad ascoltare…";
         },
         onEnd(fin) {
           clearInterval(tick);
