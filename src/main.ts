@@ -575,6 +575,7 @@ const filtri = {
   evita: "",
   durata: "",
   soloPreferite: false,
+  scaletta: "" as "" | "dentro" | "fuori",
   raggruppa: "tipologia" as Raggruppa,
   ordina: "recenti" as Ordina,
 };
@@ -635,6 +636,11 @@ function viewRepertorio() {
           <option value="scorrettezza" ${filtri.ordina === "scorrettezza" ? "selected" : ""}>Ordina: più scorrette</option>
           <option value="originalita" ${filtri.ordina === "originalita" ? "selected" : ""}>Ordina: più originali</option>
         </select>
+        <select id="filtroScaletta">
+          <option value="">Scalette: tutte</option>
+          <option value="dentro" ${filtri.scaletta === "dentro" ? "selected" : ""}>In una scaletta</option>
+          <option value="fuori" ${filtri.scaletta === "fuori" ? "selected" : ""}>Non ancora in scaletta</option>
+        </select>
         <label class="check"><input id="pref" type="checkbox" ${filtri.soloPreferite ? "checked" : ""}/> Solo ★</label>
       </div>
     </section>
@@ -663,14 +669,21 @@ function viewRepertorio() {
   bind("#raggruppa", "raggruppa");
   bind("#ordina", "ordina");
   bind("#pref", "soloPreferite");
+  bind("#filtroScaletta", "scaletta");
 
   let visibili: Battuta[] = [];
 
   function disegnaLista() {
     const q = filtri.cerca.trim().toLowerCase();
+    // Which setlists each joke is in, for the highlight and the filter.
+    const scalettePer = new Map<string, string[]>();
+    for (const sc of getScalette()) for (const id of sc.battute) scalettePer.set(id, [...(scalettePer.get(id) ?? []), sc.nome]);
+
     visibili = getBattute().filter((b) => {
       const a = b.analisi;
       if (filtri.soloPreferite && !b.preferita) return false;
+      if (filtri.scaletta === "dentro" && !scalettePer.has(b.id)) return false;
+      if (filtri.scaletta === "fuori" && scalettePer.has(b.id)) return false;
       if (filtri.tipologia === "__none" && a) return false;
       if (filtri.tipologia && filtri.tipologia !== "__none" && a?.tipologia !== filtri.tipologia) return false;
       if (filtri.bh) {
@@ -744,11 +757,15 @@ function viewRepertorio() {
           return `${g ? `<h3 class="gruppo">${esc(g)} <span>${items.length} · ${formatDurata(dur)}</span></h3>` : ""}
             ${items
               .map(
-                (b) => `<a class="item" href="#/battuta/${encodeURIComponent(b.id)}">
+                (b) => {
+                  const sc = scalettePer.get(b.id);
+                  return `<a class="item ${sc ? "in-scaletta" : ""}" href="#/battuta/${encodeURIComponent(b.id)}">
                   <div class="item-top"><strong>${b.preferita ? "★ " : ""}${esc((b.analisi?.titolo ?? b.titolo) ?? "Da analizzare")}</strong><span>${formatDurata(durataBattuta(b))}</span></div>
                   <p>${esc(b.testo.length > 140 ? b.testo.slice(0, 140) + "…" : b.testo)}</p>
+                  ${sc ? `<div class="item-scalette">${ic("lista")}<span>${esc(sc.slice(0, 2).join(" · "))}${sc.length > 2 ? ` +${sc.length - 2}` : ""}</span></div>` : ""}
                   <div class="chips small">${metriCompatti(b)}${badgeOriginalita(b)}${badgeOnline(b)}</div>
-                </a>`
+                </a>`;
+                }
               )
               .join("")}`;
         })
