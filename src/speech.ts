@@ -18,6 +18,8 @@ export function speechSupported(): boolean {
 
 export interface Dettatura {
   stop(): void;
+  /** Stop immediately and drop the take: no more callbacks. */
+  annulla(): void;
 }
 
 export interface DettaturaHandlers {
@@ -111,14 +113,14 @@ export function avviaDettatura(h: DettaturaHandlers, lang = "it-IT"): Dettatura 
     };
 
     r.onerror = (ev: any) => {
-      if (r !== rec) return;
+      if (r !== rec || finito) return;
       if (ev.error === "no-speech" || ev.error === "aborted") return; // normal during pauses
       attiva = false;
       h.onError(ERRORI[ev.error] ?? `Errore riconoscimento vocale: ${ev.error}`);
     };
 
     r.onend = () => {
-      if (r !== rec) return;
+      if (r !== rec || finito) return; // finito: the take was dropped with annulla()
       // Whatever was heard, final or not, is kept.
       salvaSessione();
       emetti();
@@ -158,6 +160,15 @@ export function avviaDettatura(h: DettaturaHandlers, lang = "it-IT"): Dettatura 
       }
       // Safari sometimes never fires onend after stop(): don't leave the UI hanging.
       setTimeout(concludi, 1500);
+    },
+    annulla() {
+      attiva = false;
+      finito = true;
+      try {
+        rec?.abort();
+      } catch {
+        /* already stopped */
+      }
     },
   };
 }

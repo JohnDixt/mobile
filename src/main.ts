@@ -85,7 +85,10 @@ function viewRegistra() {
     <section class="stage">
       ${
         supportato
-          ? `<button id="rec" class="rec" aria-label="Registra">${MIC_SVG}</button>
+          ? `<div class="rec-zona">
+               <button id="rec" class="rec" aria-label="Registra">${MIC_SVG}</button>
+               <button id="dacapo" class="da-capo nascosto" aria-label="Ricomincia da capo">${ic("ricarica")}<span>Da capo</span></button>
+             </div>
              <div id="stato" class="stato">Premi e racconta la battuta</div>
              <div id="timer" class="timer"></div>`
           : `<p class="avviso">Il riconoscimento vocale non è disponibile in questo browser. Usa Chrome su Android o Safari su iPhone, oppure scrivi la battuta qui sotto (puoi usare anche il microfono della tastiera).</p>`
@@ -116,42 +119,97 @@ function viewRegistra() {
     let t0 = 0;
     let tick: number | undefined;
 
-    btn.addEventListener("click", () => {
-      if (dettaturaAttiva) {
-        dettaturaAttiva.stop();
-        return;
-      }
-      const prima = ta.value.trim();
+    const daCapo = $("#dacapo");
+    let scartato = ""; // text dropped by "Da capo", recoverable until the next restart
+    const aggiornaDaCapo = () => daCapo.classList.toggle("nascosto", !dettaturaAttiva && !ta.value.trim());
+    ta.addEventListener("input", aggiornaDaCapo);
+
+    // The "recover previous take" link stays until the next restart or until it's used.
+    const pulisciRiga = () => {
+      if (!live.querySelector("#recupera")) live.textContent = "";
+    };
+
+    const fermaUI = () => {
+      clearInterval(tick);
+      pulisciRiga();
+      btn.classList.remove("on");
+      btn.innerHTML = MIC_SVG;
+      stato.textContent = ta.value ? "Rileggi, correggi se serve, poi analizza. Premi il microfono per aggiungere." : "Premi e racconta la battuta";
+      aggiornaDaCapo();
+    };
+
+    const avvia = (prima: string) => {
       editor.classList.remove("hidden");
       btn.classList.add("on");
       btn.innerHTML = STOP_SVG;
       stato.textContent = "Ti ascolto… premi per fermare";
       t0 = Date.now();
+      clearInterval(tick);
+      timer.textContent = "0s";
       tick = window.setInterval(() => (timer.textContent = formatDurata(Math.round((Date.now() - t0) / 1000))), 500);
 
       dettaturaAttiva = avviaDettatura({
         onText(testo) {
           ta.value = [prima, testo].filter(Boolean).join(" ");
-          live.textContent = "";
+          pulisciRiga();
           ta.scrollTop = ta.scrollHeight;
         },
         onRiavvio() {
-          live.textContent = "Pausa: continuo ad ascoltare…";
+          if (!live.querySelector("#recupera")) live.textContent = "Pausa: continuo ad ascoltare…";
         },
         onEnd(fin) {
           clearInterval(tick);
           dettaturaAttiva = null;
           durata = (durata ?? 0) + Math.round((Date.now() - t0) / 1000);
           ta.value = [prima, fin].filter(Boolean).join(" ");
-          live.textContent = "";
-          btn.classList.remove("on");
-          btn.innerHTML = MIC_SVG;
-          stato.textContent = ta.value ? "Rileggi, correggi se serve, poi analizza. Premi il microfono per aggiungere." : "Non ho sentito nulla. Riprova.";
+          fermaUI();
+          if (!ta.value) stato.textContent = "Non ho sentito nulla. Riprova.";
         },
         onError(msg) {
           toast(msg, true);
         },
       });
+      aggiornaDaCapo();
+    };
+
+    btn.addEventListener("click", () => {
+      if (dettaturaAttiva) {
+        dettaturaAttiva.stop();
+        return;
+      }
+      avvia(ta.value.trim());
+    });
+
+    // Start over: drop the current take (keeping it recoverable) and record again from scratch.
+    daCapo.addEventListener("click", () => {
+      const precedente = ta.value.trim();
+      if (dettaturaAttiva) {
+        dettaturaAttiva.annulla();
+        dettaturaAttiva = null;
+      }
+      if (precedente) scartato = precedente;
+      ta.value = "";
+      durata = undefined;
+      // Give the browser a moment to release the microphone before listening again.
+      setTimeout(() => {
+        avvia("");
+        if (scartato) {
+          live.innerHTML = `Ricominciato da capo · <button class="link" id="recupera">recupera il testo di prima</button>`;
+          app.querySelector("#recupera")?.addEventListener("click", () => {
+            // Keep whatever the new take already caught, after the recovered text.
+            const nuovo = ta.value.trim();
+            if (dettaturaAttiva) {
+              dettaturaAttiva.annulla();
+              dettaturaAttiva = null;
+              durata = (durata ?? 0) + Math.round((Date.now() - t0) / 1000);
+            }
+            ta.value = [scartato, nuovo].filter(Boolean).join(" ");
+            scartato = "";
+            live.textContent = "";
+            fermaUI();
+          });
+        }
+      }, 300);
     });
   }
 
