@@ -1,5 +1,6 @@
 import "./style.css";
 import { analizzaBattuta, ErroreClaude, MODELLI, modelloVerifica, verificaOnline } from "./claude";
+import { avviaControlloAggiornamenti, versioneLeggibile } from "./aggiornamento";
 import { dimenticaImportazione, ultimaImportazione, viewImporta } from "./importa";
 import { chiudiPalco, viewPalco } from "./palco";
 import { bindInScaletta, sezioneInScaletta, viewScaletta, viewScalette } from "./scaletta";
@@ -827,7 +828,8 @@ function viewImpostazioni() {
         <button id="backup" class="btn small">${ic("esporta")} Esporta backup</button>
         <label class="btn small">${ic("importa")} Importa backup<input id="importa" type="file" accept=".json,application/json" hidden /></label>
       </div>
-    </article>`
+    </article>
+    <p class="nota versione">Sacrilegon · versione del ${versioneLeggibile()}</p>`
   );
 
   bindSync();
@@ -986,5 +988,7 @@ router();
 void avviaSync();
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
-  navigator.serviceWorker.register("./sw.js").catch(() => {});
+  // updateViaCache "none": the browser always re-downloads sw.js to look for a new version.
+  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
 }
+if (import.meta.env.PROD) avviaControlloAggiornamenti();

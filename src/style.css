@@ -342,3 +342,12 @@ body.palco-on { overflow: hidden; background: #000; }
   .da-capo { left: calc(50% + 40px); top: calc(50% + 36px); width: 52px; height: 52px; }
 }
 .link { background: none; border: 0; padding: 0; color: var(--accent-2); font: inherit; text-decoration: underline; cursor: pointer; }
+
+/* update notice */
+.avviso-aggiornamento {
+  position: fixed; left: 12px; right: 12px; bottom: calc(80px + var(--safe-b)); z-index: 40;
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px;
+  background: var(--surface-2); border: 1.5px solid var(--accent-2); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+.avviso-aggiornamento span { flex: 1; font-size: 15px; font-weight: 600; }
+.versione { text-align: center; margin-top: 16px; }
