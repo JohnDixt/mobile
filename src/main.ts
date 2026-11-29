@@ -102,7 +102,6 @@ function viewRegistra() {
         <button id="analizza" class="btn primary">${ic("magia")} Correggi e analizza</button>
         <button id="salva" class="btn">${ic("salva")} Salva così</button>
       </div>
-      <button id="scarta" class="btn ghost small">${ic("cestino")} Scarta</button>
     </section>
     <a href="#/importa" class="btn block importa-link">${ic("file")} Importa battute da file<span class="btn-sub">txt · doc · docx · pdf</span></a>`
   );
@@ -238,11 +237,6 @@ function viewRegistra() {
     upsertBattuta(b); // never lose the take, even if the analysis fails
     location.hash = `#/battuta/${b.id}`;
     await analizza(b.id);
-  });
-
-  $("#scarta").addEventListener("click", () => {
-    if (ta.value && !confirm("Scartare questa trascrizione?")) return;
-    router();
   });
 }
 
