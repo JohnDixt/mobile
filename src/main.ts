@@ -1,6 +1,6 @@
 import "./style.css";
 import { analizzaBattuta, ErroreClaude, MODELLI, modelloVerifica, verificaOnline } from "./claude";
-import { viewImporta } from "./importa";
+import { dimenticaImportazione, ultimaImportazione, viewImporta } from "./importa";
 import { chiudiPalco, viewPalco } from "./palco";
 import { bindInScaletta, sezioneInScaletta, viewScaletta, viewScalette } from "./scaletta";
 import { EVENTO_DATI, EVENTO_STATO, accedi, avviaSync, caricaTutto, esci, infoSync, recuperaPassword, registrati, syncConfigurata } from "./sync";
@@ -31,6 +31,7 @@ import {
 import {
   app,
   $,
+  ic,
   esc,
   toast,
   MIC_SVG,
@@ -95,12 +96,12 @@ function viewRegistra() {
       <textarea id="testo" rows="6" placeholder="La tua battuta…"></textarea>
       <p id="live" class="live"></p>
       <div class="row">
-        <button id="analizza" class="btn primary">Correggi e analizza</button>
-        <button id="salva" class="btn">Salva così</button>
+        <button id="analizza" class="btn primary">${ic("magia")} Correggi e analizza</button>
+        <button id="salva" class="btn">${ic("salva")} Salva così</button>
       </div>
-      <button id="scarta" class="btn ghost small">Scarta</button>
+      <button id="scarta" class="btn ghost small">${ic("cestino")} Scarta</button>
     </section>
-    <a href="#/importa" class="btn block importa-link">📄 Importa battute da file (txt, doc, docx, pdf)</a>`
+    <a href="#/importa" class="btn block importa-link">${ic("file")} Importa battute da file<span class="btn-sub">txt · doc · docx · pdf</span></a>`
   );
 
   const ta = $("#testo") as HTMLTextAreaElement;
@@ -237,7 +238,7 @@ function barraBlocco() {
   const { totale, fatte, errori, fermato } = blocco;
   el.innerHTML = `<div class="barra-blocco-testo">${fermato ? "Fermo dopo la battuta in corso…" : `Analisi ${Math.min(fatte + 1, totale)} di ${totale}`}${errori ? ` · ${errori} errori` : ""}</div>
     <div class="barra"><div style="width:${Math.round((fatte / totale) * 100)}%"></div></div>
-    ${fermato ? "" : `<button class="btn small" id="fermaBlocco">Ferma</button>`}`;
+    ${fermato ? "" : `<button class="btn small" id="fermaBlocco">${ic("stop")} Ferma</button>`}`;
   el.querySelector("#fermaBlocco")?.addEventListener("click", () => {
     if (blocco) blocco.fermato = true;
     barraBlocco();
@@ -313,7 +314,7 @@ function sezioneRicercaGratis(b: Battuta): string {
       .map(
         (q) => `<div class="query">
           <p class="query-testo">${esc(q)}</p>
-          <div class="query-btn">${MOTORI.map((mo) => `<a class="btn small" href="${esc(mo.url(q))}" target="_blank" rel="noopener noreferrer">${mo.nome}</a>`).join("")}</div>
+          <div class="query-btn">${MOTORI.map((mo) => `<a class="btn small" href="${esc(mo.url(q))}" target="_blank" rel="noopener noreferrer">${ic(mo.icona)} ${mo.nome}</a>`).join("")}</div>
         </div>`
       )
       .join("")}
@@ -337,7 +338,7 @@ function sezioneVerifica(b: Battuta): string {
       <summary>🌐 Verifica automatica con Claude (a pagamento)</summary>
       <p class="nota">Claude cerca da solo sul web e ti dà un verdetto con le fonti. Costa qualche centesimo a verifica (fino a 5 ricerche più le pagine lette). Usala solo sulle battute su cui hai dubbi.</p>
       ${notaModello}
-      <button id="verificaBtn" class="btn small">Avvia verifica a pagamento</button>
+      <button id="verificaBtn" class="btn small">${ic("globo")} Avvia verifica a pagamento</button>
     </details>`;
   }
   const cls = v.verdetto === "originale" ? "ok" : v.verdetto === "già esistente" ? "bad" : "mid";
@@ -355,7 +356,7 @@ function sezioneVerifica(b: Battuta): string {
         : ""
     }
     <p class="nota">${v.ricerche} ricerche · ${new Date(v.data).toLocaleDateString("it-IT")}. Non trovare nulla non garantisce che la battuta sia inedita.</p>
-    <button id="verificaBtn" class="btn small">Ripeti verifica</button>
+    <button id="verificaBtn" class="btn small">${ic("ricarica")} Ripeti verifica</button>
   </article>`;
 }
 
@@ -376,7 +377,7 @@ function viewDettaglio(id: string) {
           <h3>${label}</h3>
           <p class="battuta">${esc(a[k].testo)}</p>
           <p class="nota">${esc(a[k].spiegazione)}</p>
-          <button class="btn small" data-usa="${k}">Usa questa versione</button>
+          <button class="btn small" data-usa="${k}">${ic("spunta")} Usa questa versione</button>
         </article>`
       : "";
 
@@ -398,11 +399,11 @@ function viewDettaglio(id: string) {
     </div>
 
     <article class="card">
-      <div class="row-between"><h3>Testo</h3><button id="modifica" class="btn ghost small">Modifica</button></div>
+      <div class="row-between"><h3>Testo</h3><button id="modifica" class="btn ghost small">${ic("matita")} Modifica</button></div>
       <p id="testoView" class="battuta big">${esc(b.testo)}</p>
       <div id="testoEdit" class="hidden">
         <textarea id="testoTa" rows="6">${esc(b.testo)}</textarea>
-        <div class="row"><button id="salvaTesto" class="btn primary small">Salva</button><button id="annulla" class="btn ghost small">Annulla</button></div>
+        <div class="row"><button id="salvaTesto" class="btn primary small">${ic("spunta")} Salva</button><button id="annulla" class="btn ghost small">${ic("chiudi")} Annulla</button></div>
       </div>
       ${a && a.correzioni.length ? `<details><summary>Correzioni (${a.correzioni.length})</summary><ul>${a.correzioni.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></details>` : ""}
       ${b.trascrizione !== b.testo ? `<details><summary>${b.fonte ? "Testo originale" : "Trascrizione originale"}</summary><p class="nota">${esc(b.trascrizione)}</p></details>` : ""}
@@ -414,7 +415,7 @@ function viewDettaglio(id: string) {
         ? `<div class="card loading"><div class="spinner"></div><p>Claude sta leggendo la battuta…</p></div>`
         : a
           ? ""
-          : `<button id="analizzaBtn" class="btn primary block">Correggi e analizza con Claude</button>`
+          : `<button id="analizzaBtn" class="btn primary block">${ic("magia")} Correggi e analizza con Claude</button>`
     }
 
     ${
@@ -448,9 +449,9 @@ function viewDettaglio(id: string) {
     ${a || b.verificaOnline ? sezioneVerifica(b) : ""}
 
     <div class="row wrap actions">
-      ${a && !loading ? `<button id="rianalizza" class="btn small">Rianalizza</button>` : ""}
-      <button id="esporta" class="btn small">Esporta .txt</button>
-      <button id="elimina" class="btn danger small">Elimina</button>
+      ${a && !loading ? `<button id="rianalizza" class="btn small">${ic("ricarica")} Rianalizza</button>` : ""}
+      <button id="esporta" class="btn small">${ic("esporta")} Esporta .txt</button>
+      <button id="elimina" class="btn danger small">${ic("cestino")} Elimina</button>
     </div>`
   );
 
@@ -531,6 +532,16 @@ function viewRepertorio() {
     "rep",
     `
     <header class="top"><h1>Repertorio</h1><p class="sub">${tutte.length} battute</p></header>
+    ${(() => {
+      const u = ultimaImportazione();
+      return u
+        ? `<article class="card ultima-import">
+            <div class="row-between"><strong>${ic("importa")} Ultima importazione</strong><button id="chiudiImport" class="icon-btn small" aria-label="Nascondi">${ic("chiudi")}</button></div>
+            <p class="nota">${u.ids.length} ${u.ids.length === 1 ? "battuta" : "battute"} da ${esc(u.file)} · ${new Date(u.quando).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p>
+            <button id="annullaImport" class="btn danger block">${ic("indietro")} Annulla importazione</button>
+          </article>`
+        : "";
+    })()}
     <section class="filtri">
       <input id="cerca" type="search" placeholder="Cerca nel testo o nei temi" value="${esc(filtri.cerca)}" />
       <div class="grid2">
@@ -577,11 +588,11 @@ function viewRepertorio() {
     ${(() => {
       const n = tutte.filter((b) => !b.analisi).length;
       return n && getImpostazioni().apiKey
-        ? `<button id="analizzaTutte" class="btn primary block" ${blocco ? "disabled" : ""}>✨ ${n === 1 ? "Analizza la battuta da analizzare" : `Analizza le ${n} battute da analizzare`}</button>`
+        ? `<button id="analizzaTutte" class="btn primary block" ${blocco ? "disabled" : ""}>${ic("magia")} ${n === 1 ? "Analizza 1 battuta" : `Analizza ${n} battute`}<span class="btn-sub btn-sub-chiaro">ancora da analizzare</span></button>`
         : "";
     })()}
     <div id="lista"></div>
-    <button id="esportaTutto" class="btn small block">Esporta le battute visibili (.txt)</button>`
+    <button id="esportaTutto" class="btn small block">${ic("esporta")} Esporta le battute visibili (.txt)</button>`
   );
 
   const bind = (sel: string, key: keyof typeof filtri, ev = "change") =>
@@ -693,6 +704,22 @@ function viewRepertorio() {
 
   disegnaLista();
 
+  app.querySelector("#annullaImport")?.addEventListener("click", () => {
+    const u = ultimaImportazione();
+    if (!u) return;
+    if (!confirm(`Annullare l'importazione da ${u.file}? Le ${u.ids.length} battute importate verranno eliminate (anche se nel frattempo le hai analizzate o messe in scaletta).`)) return;
+    if (blocco) blocco.fermato = true; // stop a batch analysis of these jokes
+    for (const id of u.ids) deleteBattuta(id);
+    dimenticaImportazione();
+    if (filtri.tipologia === "__none") filtri.tipologia = "";
+    toast(`Importazione annullata: eliminate ${u.ids.length} battute`);
+    viewRepertorio();
+  });
+  app.querySelector("#chiudiImport")?.addEventListener("click", () => {
+    dimenticaImportazione();
+    app.querySelector(".ultima-import")?.remove();
+  });
+
   app.querySelector("#analizzaTutte")?.addEventListener("click", () => {
     const ids = getBattute().filter((b) => !b.analisi).map((b) => b.id);
     if (!confirm(`Analizzare ${ids.length} battute con Claude, una dopo l'altra? Ogni analisi ha il suo costo (pochi centesimi l'una).`)) return;
@@ -736,7 +763,7 @@ function viewImpostazioni() {
       <label class="check toggle"><input id="autoVerifica" type="checkbox" ${imp.verificaAutomatica ? "checked" : ""}/> Verifica automatica con Claude dopo ogni analisi (a pagamento)</label>
       <p class="nota">Se spenta (consigliato), in ogni battuta trovi le ricerche gratuite già pronte e puoi lanciare la verifica a pagamento solo quando serve.</p>
 
-      <button id="salvaImp" class="btn primary block">Salva</button>
+      <button id="salvaImp" class="btn primary block">${ic("spunta")} Salva</button>
     </article>
 
     <article class="card" id="cardSync">${cardSync()}</article>
@@ -745,8 +772,8 @@ function viewImpostazioni() {
       <h3>Backup</h3>
       <p class="nota">Esporta un backup ogni tanto: è la tua copia di sicurezza, anche con la sincronizzazione attiva.</p>
       <div class="row wrap">
-        <button id="backup" class="btn small">Esporta backup</button>
-        <label class="btn small">Importa backup<input id="importa" type="file" accept=".json,application/json" hidden /></label>
+        <button id="backup" class="btn small">${ic("esporta")} Esporta backup</button>
+        <label class="btn small">${ic("importa")} Importa backup<input id="importa" type="file" accept=".json,application/json" hidden /></label>
       </div>
     </article>`
   );
@@ -831,7 +858,7 @@ function cardSync(): string {
       <p>Connesso come <strong>${esc(s.email)}</strong></p>
       <p class="nota">${etichetta}</p>
       <p class="nota">Battute, scalette e impostazioni si aggiornano su tutti i dispositivi collegati a questo account, anche offline (si sincronizzano appena torna la rete). La API key di Claude resta su ogni dispositivo e va inserita su ciascuno.</p>
-      <button id="syncEsci" class="btn small">Esci da questo dispositivo</button>`;
+      <button id="syncEsci" class="btn small">${ic("esci")} Esci da questo dispositivo</button>`;
   }
   return `<h3>🔄 Sincronizzazione</h3>
     <p class="nota">Collega telefono e tablet allo stesso account per avere ovunque battute, scalette e impostazioni. Le battute già presenti su questo dispositivo vengono unite a quelle dell'account.</p>
@@ -840,9 +867,9 @@ function cardSync(): string {
     <label class="lbl" for="syncPw">Password</label>
     <input id="syncPw" type="password" autocomplete="current-password" />
     <div class="row wrap" style="margin-top:12px">
-      <button id="syncAccedi" class="btn primary small">Accedi</button>
-      <button id="syncCrea" class="btn small">Crea account</button>
-      <button id="syncReset" class="btn ghost small">Password dimenticata</button>
+      <button id="syncAccedi" class="btn primary small">${ic("entra")} Accedi</button>
+      <button id="syncCrea" class="btn small">${ic("utente")} Crea account</button>
+      <button id="syncReset" class="btn ghost small">${ic("chiave")} Password dimenticata</button>
     </div>
     ${s.stato === "errore" ? `<p class="nota">⚠ ${esc(s.messaggio)}</p>` : ""}`;
 }

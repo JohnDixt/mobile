@@ -3,7 +3,7 @@
 import { dividiConClaude, ErroreClaude } from "./claude";
 import { ESTENSIONI, ErroreDocumento, dividiSemplice, estraiTesto, type Pezzo } from "./documenti";
 import { type Battuta, durataDaTesto, formatDurata, getBattute, getImpostazioni, nuovoId, upsertBattuta } from "./store";
-import { $, app, esc, shell, toast } from "./ui";
+import { $, app, esc, ic, shell, toast } from "./ui";
 
 interface Voce extends Pezzo {
   scelta: boolean;
@@ -39,6 +39,45 @@ let st: StatoImport | null = null;
 
 export type DopoImport = (ids: string[], analizza: boolean) => void;
 
+// ---------- last import, so it can be undone from the Repertorio ----------
+
+export interface UltimaImportazione {
+  ids: string[];
+  file: string;
+  quando: number;
+}
+
+const K_ULTIMA = "sacrilegon.ultimaImportazione";
+
+function ricordaImportazione(u: UltimaImportazione) {
+  try {
+    localStorage.setItem(K_ULTIMA, JSON.stringify(u));
+  } catch {
+    /* the undo banner just won't appear */
+  }
+}
+
+/** The last import, limited to jokes that still exist; null when there is nothing to undo. */
+export function ultimaImportazione(): UltimaImportazione | null {
+  try {
+    const u = JSON.parse(localStorage.getItem(K_ULTIMA) ?? "null") as UltimaImportazione | null;
+    if (!u) return null;
+    const esistono = new Set(getBattute().map((b) => b.id));
+    const ids = u.ids.filter((id) => esistono.has(id));
+    return ids.length ? { ...u, ids } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function dimenticaImportazione() {
+  try {
+    localStorage.removeItem(K_ULTIMA);
+  } catch {
+    /* ignore */
+  }
+}
+
 function normalizzaPerConfronto(t: string) {
   return t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
@@ -63,7 +102,7 @@ export function viewImporta(dopo: DopoImport) {
       <article class="card">
         <p>Carica un file con le tue battute: l'app legge il testo e lo divide in battute singole. Prima di salvarle puoi controllarle una per una.</p>
         <p class="nota">Formati: .txt, .doc, .docx, .pdf. Il file viene letto sul telefono e non viene caricato da nessuna parte${conKey ? " (tranne il testo, se scegli di farlo dividere a Claude)" : ""}.</p>
-        <label class="btn primary block">📄 Scegli il file<input id="file" type="file" accept="${ESTENSIONI}" hidden /></label>
+        <label class="btn primary block big">${ic("file")} Scegli il file<input id="file" type="file" accept="${ESTENSIONI}" hidden /></label>
       </article>`
     );
     $("#file").addEventListener("change", async (e) => {
@@ -92,7 +131,7 @@ export function viewImporta(dopo: DopoImport) {
     `
     <header class="top row-between">
       <a href="#/" class="back">‹ Registra</a>
-      <button id="altroFile" class="btn ghost small">Altro file</button>
+      <button id="altroFile" class="btn ghost small">${ic("file")} Altro file</button>
     </header>
     <h2 class="titolo">${esc(s.file)}</h2>
     <article class="card">
@@ -100,10 +139,10 @@ export function viewImporta(dopo: DopoImport) {
       <div class="row wrap">
         ${
           conKey
-            ? `<button id="dividiClaude" class="btn ${s.metodo === "claude" ? "" : "primary"} small" ${s.inCorso ? "disabled" : ""}>✨ ${s.metodo === "claude" ? "Ridividi con Claude" : "Dividi meglio con Claude"}</button>`
-            : `<a class="btn small" href="#/impostazioni">Inserisci la API key per dividere con Claude</a>`
+            ? `<button id="dividiClaude" class="btn ${s.metodo === "claude" ? "" : "primary"} small" ${s.inCorso ? "disabled" : ""}>${ic("magia")} ${s.metodo === "claude" ? "Ridividi con Claude" : "Dividi meglio con Claude"}</button>`
+            : `<a class="btn small" href="#/impostazioni">${ic("chiave")} Inserisci la API key per dividere con Claude</a>`
         }
-        ${s.metodo === "claude" ? `<button id="dividiSemplice" class="btn small" ${s.inCorso ? "disabled" : ""}>Dividi senza Claude</button>` : ""}
+        ${s.metodo === "claude" ? `<button id="dividiSemplice" class="btn small" ${s.inCorso ? "disabled" : ""}>${ic("forbici")} Dividi senza Claude</button>` : ""}
       </div>
       ${conKey && s.metodo !== "claude" ? `<p class="nota">Claude riconosce dove inizia e finisce ogni pezzo e copia il testo senza riscriverlo (costo: pochi centesimi).</p>` : ""}
       ${s.inCorso ? `<div class="loading"><div class="spinner"></div><p>${esc(s.inCorso)}</p></div>` : ""}
@@ -115,8 +154,9 @@ export function viewImporta(dopo: DopoImport) {
     </div>
     ${doppioni ? `<p class="nota">${doppioni} ${doppioni === 1 ? "è già" : "sono già"} nel repertorio: deselezionate.</p>` : ""}
     <div class="row wrap">
-      <button id="tutte" class="btn ghost small">Seleziona tutte</button>
-      <button id="nessuna" class="btn ghost small">Nessuna</button>
+      <button id="tutte" class="btn ghost small">${ic("tutte")} Tutte</button>
+      <button id="nessuna" class="btn ghost small">${ic("nessuna")} Nessuna</button>
+      <button id="indietro" class="btn ghost small" ${s.storia.length && !s.inCorso ? "" : "disabled"}>${ic("indietro")} Indietro${s.storia.length ? `<span class="annulla-cosa">${esc(s.storia.at(-1)!.etichetta)}</span>` : ""}</button>
     </div>
 
     <div id="voci">
@@ -130,8 +170,8 @@ export function viewImporta(dopo: DopoImport) {
             <input type="text" class="voce-titolo" data-titolo="${i}" placeholder="Titolo (facoltativo)" value="${esc(v.titolo ?? "")}" />
             <textarea data-testo="${i}" rows="${Math.min(10, Math.max(2, Math.ceil(v.testo.length / 38)))}">${esc(v.testo)}</textarea>
             <div class="row wrap voce-azioni">
-              ${i < s.voci.length - 1 ? `<button class="btn ghost small" data-unisci="${i}">↧ Unisci con la successiva</button>` : ""}
-              ${v.parti ? `<button class="btn ghost small" data-separa="${i}">✂ Separa (${v.parti.length})</button>` : ""}
+              ${i < s.voci.length - 1 ? `<button class="btn ghost small" data-unisci="${i}">${ic("unisci")} Unisci con la successiva</button>` : ""}
+              ${v.parti ? `<button class="btn ghost small" data-separa="${i}">${ic("forbici")} Separa (${v.parti.length})</button>` : ""}
             </div>
           </article>`
         )
@@ -141,8 +181,8 @@ export function viewImporta(dopo: DopoImport) {
     <div class="import-piede">
       ${conKey ? `<label class="check toggle"><input id="analizzaSubito" type="checkbox" /> Analizzale subito con Claude, una dopo l'altra</label>` : ""}
       <div class="row">
-        <button id="annulla" class="btn annulla" ${s.storia.length && !s.inCorso ? "" : "disabled"} title="${esc(s.storia.at(-1)?.etichetta ?? "")}">↶ Annulla${s.storia.length ? `<span class="annulla-cosa">${esc(s.storia.at(-1)!.etichetta)}</span>` : ""}</button>
-        <button id="importa" class="btn primary" ${scelte.length && !s.inCorso ? "" : "disabled"}>Importa ${scelte.length} ${scelte.length === 1 ? "battuta" : "battute"}</button>
+        <button id="annulla" class="btn danger annulla">${ic("chiudi")} Annulla</button>
+        <button id="importa" class="btn primary" ${scelte.length && !s.inCorso ? "" : "disabled"}>${ic("importa")} Importa ${scelte.length} ${scelte.length === 1 ? "battuta" : "battute"}</button>
       </div>
     </div>
     <p class="nota">Le battute importate finiscono nel Repertorio come "da analizzare": puoi analizzarle quando vuoi, come quelle registrate col microfono.</p>`
@@ -245,12 +285,21 @@ export function viewImporta(dopo: DopoImport) {
     })
   );
 
+  // Cancel the whole import: nothing is saved, back to Registra.
   $("#annulla").addEventListener("click", () => {
+    if (!confirm("Annullare l'importazione? Nessuna battuta verrà salvata.")) return;
+    st = null;
+    toast("Importazione annullata");
+    location.hash = "#/";
+  });
+
+  // One step back (merge, split, selection, re-split).
+  $("#indietro").addEventListener("click", () => {
     const passo = s.storia.pop();
     if (!passo) return;
     s.voci = passo.voci;
     s.metodo = passo.metodo;
-    toast(`Annullato: ${passo.etichetta}`);
+    toast(`Tornato indietro: ${passo.etichetta}`);
     ridisegna();
   });
 
@@ -275,6 +324,7 @@ export function viewImporta(dopo: DopoImport) {
       ids.push(b.id);
     });
     const analizza = !!(app.querySelector("#analizzaSubito") as HTMLInputElement | null)?.checked;
+    ricordaImportazione({ ids, file: s.file, quando: Date.now() });
     st = null;
     toast(`Importate ${ids.length} battute`);
     dopo(ids, analizza);

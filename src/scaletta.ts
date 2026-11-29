@@ -14,7 +14,7 @@ import {
   upsertScaletta,
 } from "./store";
 import { palcoInCorso } from "./palco";
-import { $, app, esc, esportaTesto, metriCompatti, nomeFile, shell, toast } from "./ui";
+import { $, app, esc, ic, esportaTesto, metriCompatti, nomeFile, shell, toast } from "./ui";
 
 function orologio(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -41,7 +41,7 @@ export function viewScalette() {
     "sca",
     `
     <header class="top"><h1>Scalette</h1><p class="sub">Ordina le battute per lo spettacolo</p></header>
-    <button id="nuova" class="btn primary block">+ Nuova scaletta</button>
+    <button id="nuova" class="btn primary block">${ic("piu")} Nuova scaletta</button>
     <div class="lista-scalette">
       ${
         scalette.length
@@ -82,17 +82,17 @@ export function viewScaletta(id: string) {
     `
     <header class="top row-between">
       <a href="#/scalette" class="back">‹ Scalette</a>
-      <button id="rinomina" class="btn ghost small">Rinomina</button>
+      <button id="rinomina" class="btn ghost small">${ic("matita")} Rinomina</button>
     </header>
     <h2 class="titolo">${esc(sc.nome)}</h2>
     <div id="riepilogo"></div>
     <ol id="ordine" class="ordine"></ol>
-    <button id="aggiungi" class="btn block">+ Aggiungi battute</button>
-    ${sc.battute.length ? `<a class="btn primary block palco-entra" href="#/palco/${encodeURIComponent(sc.id)}">🎤 ${palcoInCorso(sc.id) ? "Riprendi modalità palco" : "Modalità palco"}</a>` : ""}
+    <button id="aggiungi" class="btn block">${ic("piu")} Aggiungi battute</button>
+    ${sc.battute.length ? `<a class="btn primary block palco-entra big" href="#/palco/${encodeURIComponent(sc.id)}">${ic("microfono")} ${palcoInCorso(sc.id) ? "Riprendi modalità palco" : "Modalità palco"}</a>` : ""}
     <div class="row wrap actions">
       <label class="obiettivo">Obiettivo <input id="obiettivo" type="number" inputmode="numeric" min="1" max="240" value="${sc.obiettivoMinuti ?? ""}" placeholder="—" /> min</label>
-      <button id="esporta" class="btn small">Esporta .txt</button>
-      <button id="elimina" class="btn danger small">Elimina</button>
+      <button id="esporta" class="btn small">${ic("esporta")} Esporta .txt</button>
+      <button id="elimina" class="btn danger small">${ic("cestino")} Elimina</button>
     </div>
     <div id="picker" class="picker hidden"></div>`
   );
@@ -227,7 +227,7 @@ function apriPicker(sc: Scaletta) {
                 <div class="item-top"><strong>${esc((b.analisi?.titolo ?? b.titolo) ?? b.testo.slice(0, 40))}</strong><span>${formatDurata(durataBattuta(b))}</span></div>
                 <div class="chips small">${b.analisi ? `<span class="chip">${esc(b.analisi.tipologia)}</span>` : ""}${metriCompatti(b)}</div>
               </div>
-              <button class="btn small primary" data-add="${esc(b.id)}">+</button>
+              <button class="btn small primary" data-add="${esc(b.id)}" aria-label="Aggiungi">${ic("piu")}</button>
             </div>`
           )
           .join("")
@@ -246,7 +246,7 @@ function apriPicker(sc: Scaletta) {
     <div class="picker-testa row-between">
       <strong>Aggiungi battute</strong>
       <span id="pickerConta" class="nota"></span>
-      <button id="pickerFine" class="btn primary small">Fine</button>
+      <button id="pickerFine" class="btn primary small">${ic("spunta")} Fine</button>
     </div>
     <input id="pickerCerca" type="search" placeholder="Cerca" />
     <div class="grid2">
@@ -306,8 +306,8 @@ export function sezioneInScaletta(b: Battuta): string {
     <h3>📋 Scalette</h3>
     ${dentro.length ? `<p class="nota">In: ${dentro.map((s) => `<a href="#/scaletta/${encodeURIComponent(s.id)}">${esc(s.nome)}</a>`).join(", ")}</p>` : ""}
     <div class="row wrap">
-      ${fuori.map((s) => `<button class="btn small" data-in-scaletta="${esc(s.id)}">+ ${esc(s.nome)}</button>`).join("")}
-      <button class="btn small ghost" data-in-scaletta="__nuova">+ Nuova scaletta</button>
+      ${fuori.map((s) => `<button class="btn small" data-in-scaletta="${esc(s.id)}">${ic("piu")} ${esc(s.nome)}</button>`).join("")}
+      <button class="btn small ghost" data-in-scaletta="__nuova">${ic("lista")} Nuova scaletta</button>
     </div>
   </article>`;
 }
