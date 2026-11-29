@@ -87,7 +87,7 @@ function viewRegistra() {
         supportato
           ? `<div class="rec-zona">
                <button id="rec" class="rec" aria-label="Registra">${MIC_SVG}</button>
-               <button id="dacapo" class="da-capo nascosto" aria-label="Ricomincia da capo">${ic("ricarica")}<span>Da capo</span></button>
+               <button id="dacapo" class="da-capo nascosto" aria-label="Ricomincia da capo" title="Ricomincia da capo">${ic("ricarica")}</button>
              </div>
              <div id="stato" class="stato">Premi e racconta la battuta</div>
              <div id="timer" class="timer"></div>`

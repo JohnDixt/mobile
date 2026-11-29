@@ -324,20 +324,21 @@ body.palco-on { overflow: hidden; background: #000; }
 
 /* "start over" button next to the record button */
 .rec-zona { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; }
+/* Small round badge on the lower right of the record button. */
 .da-capo {
-  position: absolute; left: calc(50% + 84px + 22px); top: 50%; transform: translateY(-50%);
-  width: 68px; height: 68px; border-radius: 50%; border: 1.5px solid #4a3f38;
-  background: linear-gradient(180deg, #342c27, #2a2320); color: var(--text);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  font: inherit; font-size: 11px; font-weight: 700; cursor: pointer;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45); transition: opacity 0.2s, transform 0.1s;
+  position: absolute; left: calc(50% + 50px); top: calc(50% + 44px);
+  width: 58px; height: 58px; border-radius: 50%;
+  border: 4px solid var(--bg); outline: 1.5px solid #4a3f38; outline-offset: -5px;
+  background: linear-gradient(180deg, #3a312b, #2a2320); color: var(--text);
+  display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); transition: opacity 0.2s, transform 0.1s;
 }
-.da-capo .ic { width: 24px; height: 24px; }
-.da-capo:active { transform: translateY(-50%) scale(0.94); }
+.da-capo .ic { width: 26px; height: 26px; }
+.da-capo:active { transform: scale(0.92); }
 .da-capo.nascosto { opacity: 0; pointer-events: none; }
 @media (max-width: 380px) {
   .rec { width: 140px; height: 140px; }
   .rec svg { width: 60px; height: 60px; }
-  .da-capo { left: calc(50% + 70px + 12px); width: 58px; height: 58px; font-size: 10px; }
+  .da-capo { left: calc(50% + 40px); top: calc(50% + 36px); width: 52px; height: 52px; }
 }
 .link { background: none; border: 0; padding: 0; color: var(--accent-2); font: inherit; text-decoration: underline; cursor: pointer; }
