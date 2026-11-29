@@ -8,6 +8,7 @@ import { $, app, esc, shell, toast } from "./ui";
 interface Voce extends Pezzo {
   scelta: boolean;
   doppione: boolean;
+  parti?: Pezzo[]; // original pieces of a merged item, so it can be split back
 }
 
 interface StatoImport {
@@ -16,6 +17,21 @@ interface StatoImport {
   voci: Voce[];
   metodo: "semplice" | "claude";
   inCorso: string | null; // progress message while reading/splitting
+  storia: Passo[]; // undo stack, most recent last
+}
+
+interface Passo {
+  etichetta: string;
+  voci: Voce[];
+  metodo: StatoImport["metodo"];
+}
+
+const MAX_STORIA = 50;
+
+/** Snapshot before a change, so "Annulla" can bring it back. */
+function ricorda(s: StatoImport, etichetta: string) {
+  s.storia.push({ etichetta, voci: structuredClone(s.voci), metodo: s.metodo });
+  if (s.storia.length > MAX_STORIA) s.storia.shift();
 }
 
 // Kept in memory so leaving and coming back to the screen doesn't lose the review.
@@ -56,7 +72,7 @@ export function viewImporta(dopo: DopoImport) {
       app.querySelector(".card")!.innerHTML = `<div class="loading"><div class="spinner"></div><p>Leggo ${esc(f.name)}…</p></div>`;
       try {
         const testo = await estraiTesto(f);
-        st = { file: f.name, testo, voci: preparaVoci(dividiSemplice(testo)), metodo: "semplice", inCorso: null };
+        st = { file: f.name, testo, voci: preparaVoci(dividiSemplice(testo)), metodo: "semplice", inCorso: null, storia: [] };
       } catch (err) {
         toast(err instanceof ErroreDocumento ? err.message : `Errore: ${(err as Error).message}`, true);
         st = null;
@@ -111,9 +127,12 @@ export function viewImporta(dopo: DopoImport) {
               <label class="check"><input type="checkbox" data-scelta="${i}" ${v.scelta ? "checked" : ""}/> ${i + 1}</label>
               <span class="nota">${v.doppione ? "già presente · " : ""}${formatDurata(durataDaTesto(v.testo))}</span>
             </div>
-            <input class="voce-titolo" data-titolo="${i}" placeholder="Titolo (facoltativo)" value="${esc(v.titolo ?? "")}" />
+            <input type="text" class="voce-titolo" data-titolo="${i}" placeholder="Titolo (facoltativo)" value="${esc(v.titolo ?? "")}" />
             <textarea data-testo="${i}" rows="${Math.min(10, Math.max(2, Math.ceil(v.testo.length / 38)))}">${esc(v.testo)}</textarea>
-            ${i < s.voci.length - 1 ? `<button class="btn ghost small" data-unisci="${i}">↧ Unisci con la successiva</button>` : ""}
+            <div class="row wrap voce-azioni">
+              ${i < s.voci.length - 1 ? `<button class="btn ghost small" data-unisci="${i}">↧ Unisci con la successiva</button>` : ""}
+              ${v.parti ? `<button class="btn ghost small" data-separa="${i}">✂ Separa (${v.parti.length})</button>` : ""}
+            </div>
           </article>`
         )
         .join("")}
@@ -121,7 +140,10 @@ export function viewImporta(dopo: DopoImport) {
 
     <div class="import-piede">
       ${conKey ? `<label class="check toggle"><input id="analizzaSubito" type="checkbox" /> Analizzale subito con Claude, una dopo l'altra</label>` : ""}
-      <button id="importa" class="btn primary block" ${scelte.length && !s.inCorso ? "" : "disabled"}>Importa ${scelte.length} ${scelte.length === 1 ? "battuta" : "battute"}</button>
+      <div class="row">
+        <button id="annulla" class="btn annulla" ${s.storia.length && !s.inCorso ? "" : "disabled"} title="${esc(s.storia.at(-1)?.etichetta ?? "")}">↶ Annulla${s.storia.length ? `<span class="annulla-cosa">${esc(s.storia.at(-1)!.etichetta)}</span>` : ""}</button>
+        <button id="importa" class="btn primary" ${scelte.length && !s.inCorso ? "" : "disabled"}>Importa ${scelte.length} ${scelte.length === 1 ? "battuta" : "battute"}</button>
+      </div>
     </div>
     <p class="nota">Le battute importate finiscono nel Repertorio come "da analizzare": puoi analizzarle quando vuoi, come quelle registrate col microfono.</p>`
   );
@@ -146,6 +168,7 @@ export function viewImporta(dopo: DopoImport) {
         }
       });
       if (st !== s) return;
+      ricorda(s, "divisione con Claude");
       s.voci = preparaVoci(pezzi.map((p) => ({ titolo: p.titolo || undefined, testo: p.testo.trim() })));
       s.metodo = "claude";
       toast(`Claude ha trovato ${pezzi.length} battute`);
@@ -158,16 +181,19 @@ export function viewImporta(dopo: DopoImport) {
   });
 
   app.querySelector("#dividiSemplice")?.addEventListener("click", () => {
+    ricorda(s, "divisione senza Claude");
     s.voci = preparaVoci(dividiSemplice(s.testo));
     s.metodo = "semplice";
     ridisegna();
   });
 
   $("#tutte").addEventListener("click", () => {
+    ricorda(s, "seleziona tutte");
     s.voci.forEach((v) => (v.scelta = true));
     ridisegna();
   });
   $("#nessuna").addEventListener("click", () => {
+    ricorda(s, "deseleziona tutte");
     s.voci.forEach((v) => (v.scelta = false));
     ridisegna();
   });
@@ -175,6 +201,7 @@ export function viewImporta(dopo: DopoImport) {
   // Edits are stored as typed; checkbox and merge redraw.
   app.querySelectorAll<HTMLInputElement>("[data-scelta]").forEach((el) =>
     el.addEventListener("change", () => {
+      ricorda(s, el.checked ? `selezione n. ${Number(el.dataset.scelta) + 1}` : `deselezione n. ${Number(el.dataset.scelta) + 1}`);
       s.voci[Number(el.dataset.scelta)].scelta = el.checked;
       ridisegna();
     })
@@ -192,8 +219,10 @@ export function viewImporta(dopo: DopoImport) {
   app.querySelectorAll<HTMLButtonElement>("[data-unisci]").forEach((el) =>
     el.addEventListener("click", () => {
       const i = Number(el.dataset.unisci);
+      ricorda(s, `unione ${i + 1}+${i + 2}`);
       const a = s.voci[i];
       const b = s.voci[i + 1];
+      a.parti = [...(a.parti ?? [{ titolo: a.titolo, testo: a.testo.trim() }]), ...(b.parti ?? [{ titolo: b.titolo, testo: b.testo.trim() }])];
       a.testo = `${a.testo.trim()}\n${b.testo.trim()}`;
       a.titolo = a.titolo ?? b.titolo;
       a.scelta = a.scelta || b.scelta;
@@ -202,6 +231,28 @@ export function viewImporta(dopo: DopoImport) {
       ridisegna();
     })
   );
+
+  app.querySelectorAll<HTMLButtonElement>("[data-separa]").forEach((el) =>
+    el.addEventListener("click", () => {
+      const i = Number(el.dataset.separa);
+      const v = s.voci[i];
+      if (!v.parti) return;
+      const unito = v.parti.map((p) => p.testo).join("\n");
+      if (v.testo.trim() !== unito && !confirm("Hai modificato il testo dopo l'unione: separando torni ai pezzi originali. Continuare?")) return;
+      ricorda(s, `separazione n. ${i + 1}`);
+      s.voci.splice(i, 1, ...v.parti.map((p) => ({ ...p, scelta: v.scelta, doppione: false })));
+      ridisegna();
+    })
+  );
+
+  $("#annulla").addEventListener("click", () => {
+    const passo = s.storia.pop();
+    if (!passo) return;
+    s.voci = passo.voci;
+    s.metodo = passo.metodo;
+    toast(`Annullato: ${passo.etichetta}`);
+    ridisegna();
+  });
 
   $("#importa").addEventListener("click", () => {
     const daSalvare = s.voci.filter((v) => v.scelta && v.testo.trim());
