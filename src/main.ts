@@ -763,7 +763,7 @@ function viewRepertorio() {
                   <div class="item-top"><strong>${b.preferita ? "★ " : ""}${esc((b.analisi?.titolo ?? b.titolo) ?? "Da analizzare")}</strong><span>${formatDurata(durataBattuta(b))}</span></div>
                   <p>${esc(b.testo.length > 140 ? b.testo.slice(0, 140) + "…" : b.testo)}</p>
                   ${sc ? `<div class="item-scalette">${ic("lista")}<span>${esc(sc.slice(0, 2).join(" · "))}${sc.length > 2 ? ` +${sc.length - 2}` : ""}</span></div>` : ""}
-                  <div class="chips small">${metriCompatti(b)}${badgeOriginalita(b)}${badgeOnline(b)}</div>
+                  <div class="chips small">${metriCompatti(b)}${badgeOnline(b)}</div>
                 </a>`;
                 }
               )

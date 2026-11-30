@@ -361,3 +361,6 @@ body.palco-on { overflow: hidden; background: #000; }
 .item-scalette { display: flex; align-items: center; gap: 6px; margin: 2px 0 6px; color: #8fd18f; font-size: 13px; font-weight: 600; }
 .item-scalette .ic { width: 16px; height: 16px; flex-shrink: 0; }
 .item-scalette span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* originality dots: green */
+.meter.or .dot.on { background: #5cb85c; }

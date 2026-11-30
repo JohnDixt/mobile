@@ -43,8 +43,12 @@ export function metriCompatti(b: Battuta): string {
   if (!a) return "";
   return `<span class="mini">nero ${meterBH(a.black_humor)}</span>${
     a.scorrettezza !== undefined ? `<span class="mini">scorretto ${meterSc(a.scorrettezza)}</span>` : ""
-  }`;
+  }<span class="mini">originale ${meterOr(a.originalita_punteggio)}</span>`;
 }
+
+/** Originality is scored 1-10 by Claude; shown as 1-5 green dots (6/10 → 3). */
+export const meterOr = (punteggio10: number) =>
+  meter(Math.max(1, Math.min(5, Math.round(punteggio10 / 2))), "Originalità", "or");
 
 export function badgeOriginalita(b: Battuta): string {
   const a = b.analisi;
